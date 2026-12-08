@@ -7,7 +7,8 @@
 # Ctrl+C encerra tudo (Anvil e tunel).
 #
 # Variaveis opcionais: HOST (padrao 127.0.0.1; use 0.0.0.0 para acessar pelo IP
-# da LAN), PORT (8545), CHAIN_ID (31337), NO_TUNNEL=1 (nao abrir tunel).
+# da LAN), PORT (8545), CHAIN_ID (31337), NO_TUNNEL=1 (nao abrir tunel),
+# ANVIL_ACCOUNTS (numero de contas da Anvil, padrao 20).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,6 +18,9 @@ export LC_NUMERIC=C  # printf com ponto decimal, como o cast imprime (locale pt_
 HOST="${HOST:-127.0.0.1}"
 PORT="${PORT:-8545}"
 CHAIN_ID="${CHAIN_ID:-31337}"
+ANVIL_ACCOUNTS="${ANVIL_ACCOUNTS:-20}"
+# Mnemonica padrao da Anvil/Foundry: PUBLICA, so serve para esta chain local.
+MNEMONIC="test test test test test test test test test test test junk"
 RPC_URL="http://127.0.0.1:$PORT"
 # Conta #0 padrao da Anvil -- publica, so serve para a chain local.
 DEPLOYER_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
@@ -57,7 +61,7 @@ trap cleanup EXIT INT TERM
 
 # 1) Anvil ------------------------------------------------------------------
 echo "==> Subindo a Anvil em $HOST:$PORT (chain id $CHAIN_ID)..."
-anvil --host "$HOST" --port "$PORT" --chain-id "$CHAIN_ID" >"$LOG_DIR/anvil.log" 2>&1 &
+anvil --host "$HOST" --port "$PORT" --chain-id "$CHAIN_ID" --accounts "$ANVIL_ACCOUNTS" --mnemonic "$MNEMONIC" >"$LOG_DIR/anvil.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 30); do
   cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 && break
@@ -216,7 +220,8 @@ while true; do
  3) Transferir entre wallets
  4) Queimar tokens
  5) Forcar atualizacao do saldo no MetaMask (minera um bloco)
- 6) Sair (encerra o laboratorio)
+ 6) Mostrar chaves das contas da Anvil (para importar no MetaMask)
+ 7) Sair (encerra o laboratorio)
 ------------------------------
 EOF
   read -r -p "Opcao: " opt || break
@@ -245,7 +250,21 @@ EOF
       cast rpc anvil_mine 2 --rpc-url "$RPC_URL" >/dev/null; save_height
       echo "  Bloco $(cast block-number --rpc-url "$RPC_URL") minerado. Reabra o popup do MetaMask se o saldo nao mudar em alguns segundos."
       echo "  Ainda parado? Troque de rede no MetaMask e volte (ou Ajustes > Avancado > Limpar dados da aba de atividade)." ;;
-    6) break ;;
+    6)
+      # Chaves derivadas agora da mnemonica publica; nada fica gravado em arquivo.
+      read -r -p "Conta (0-$((ANVIL_ACCOUNTS - 1)); Enter = de 0 a 9): " n || break
+      if [ -z "$n" ]; then first=0; last=$((ANVIL_ACCOUNTS < 10 ? ANVIL_ACCOUNTS - 1 : 9))
+      elif [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -lt "$ANVIL_ACCOUNTS" ]; then first="$n"; last="$n"
+      else echo "  Conta invalida."; continue; fi
+      echo "  ATENCAO: chaves PUBLICAS (todo mundo as conhece). Use so nesta chain local; nunca em rede real."
+      echo "  Mnemonica: $MNEMONIC"
+      for i in $(seq "$first" "$last"); do
+        printf '  Anvil #%-2s %s  %s\n' "$i" "$(cast wallet address --mnemonic "$MNEMONIC" --mnemonic-index "$i")" \
+          "$(cast wallet private-key --mnemonic "$MNEMONIC" --mnemonic-index "$i")"
+      done
+      echo "  MetaMask: icone da conta > Adicionar conta > Importar conta > cole a chave privada"
+      echo "  (ou importe a mnemonica inteira como nova carteira para ter todas as contas de uma vez)." ;;
+    7) break ;;
     *) echo "Opcao invalida." ;;
   esac
 done

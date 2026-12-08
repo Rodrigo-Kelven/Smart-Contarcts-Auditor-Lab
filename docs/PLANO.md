@@ -23,7 +23,7 @@ testada antes da seguinte.
 
 - [x] **Fase 1: documentação.** README reestruturado, guia didático,
       catálogo por segmento e este plano.
-- [ ] **Fase 2: carteiras da Anvil no MetaMask.** Mnemônica pública, N contas
+- [x] **Fase 2: carteiras da Anvil no MetaMask.** Mnemônica pública, N contas
       (`ANVIL_ACCOUNTS`), opção de menu que mostra chaves/mnemônica derivadas
       em tempo de execução, com aviso.
 - [ ] **Fase 3: protocolo MiniSwap + MiniLend** (`src/protocol/`):

@@ -113,7 +113,8 @@ contas da Anvil vêm em seguida) e abre um menu:
 | 3 | Transfere entre wallets: escolha a moeda, o número de origem, o de destino e a quantidade |
 | 4 | Queima tokens (LTA/LTB) de uma wallet |
 | 5 | Força a atualização do saldo no MetaMask (minera blocos) |
-| 6 | Sai e encerra a Anvil e o túnel |
+| 6 | Mostra mnemônica e chaves das contas da Anvil, para importar no MetaMask |
+| 7 | Sai e encerra a Anvil e o túnel |
 
 Qualquer wallet da lista pode ser origem de uma transação, inclusive a do
 MetaMask, sem chave privada: a Anvil personifica as contas
@@ -140,6 +141,24 @@ Para dar mais ETH depois, sem reimplantar nada:
 Alternativa sem túnel: celular e notebook na mesma Wi-Fi → rode com
 `HOST=0.0.0.0 NO_TUNNEL=1 ./lab/lab.sh` e use o IP do notebook
 (`ip addr`), ex. `http://192.168.0.42:8545`.
+
+### Usar também as contas da Anvil no MetaMask
+
+Além da sua wallet, dá para operar **qualquer conta da Anvil** pelo próprio
+MetaMask (assinando de verdade, não só pela personificação do script):
+
+1. No menu do `lab.sh`, escolha a opção **6** e informe o número da conta
+   (ou Enter para as de 0 a 9). O script mostra o endereço e a chave privada,
+   derivados na hora da mnemônica padrão do Foundry.
+2. No MetaMask: ícone da conta → **Adicionar conta → Importar conta** → cole a
+   chave privada. Alternativa: importar a **mnemônica inteira** como uma nova
+   carteira, que traz todas as contas de uma vez.
+
+São chaves **públicas** (qualquer pessoa as conhece): use só nesta chain local
+e nunca importe essa mnemônica para uma carteira com saldo real. O número de
+contas é configurável: `ANVIL_ACCOUNTS=30 ./lab/lab.sh` (padrão 20; os bots da
+Fase 4 usarão as de número 10 em diante).
+
 
 ## 3. Rodar os exploits
 
