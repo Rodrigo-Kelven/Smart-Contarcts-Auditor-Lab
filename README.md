@@ -297,6 +297,29 @@ com falha, ações por tipo, reservas da pool e caixa/empréstimos dos mercados.
 `Ctrl+C` encerra. Se a Anvil reiniciar, os bots esperam e tentam de novo. A
 primeira execução instala o `viem` (`npm ci`); precisa de Node.js 20+.
 
+## Campanha antes/depois (`lab/campaign.sh`)
+
+Roda **todos os 8 ataques** do catálogo contra a suíte vulnerável e depois
+contra a protegida, e mostra o estrago em números:
+
+```bash
+./lab/campaign.sh                      # escalas 1x, 10x e 100x
+SCALES="1 50" ETH_USD=2500 ./lab/campaign.sh
+```
+
+- É uma **simulação em memória** (`forge script`, sem enviar transações): não
+  mexe na Anvil nem em nenhuma rede, e funciona mesmo com o lab desligado.
+- `SCALES` multiplica o TVL e o capital do atacante; mostra como o mesmo bug
+  rende mais com mais dinheiro exposto.
+- Os valores em USD são **nocionais** (`ETH_USD`, `TKN_USD`): dão escala, não
+  são cotações.
+- Perda = lucro líquido do atacante (o que saiu das vítimas, menos o que ele
+  gastou). Na suíte protegida o esperado é **zero**; qualquer valor acima é um
+  achado.
+- Saída no terminal e em `reports/campaign-<data>.md` e `.json` (pasta ignorada
+  pelo git). O relatório traz também uma tabela de hacks reais (valores
+  aproximados, conferir a fonte) para comparação.
+
 ## Catálogo de vulnerabilidades do laboratório
 
 | # | Vulnerabilidade | Vulnerável | Corrigido | Exploit/teste |

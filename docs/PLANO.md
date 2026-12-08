@@ -37,11 +37,12 @@ testada antes da seguinte.
 - [x] **Fase 4: bots autônomos** (`bots/`, Node + viem, concluída): wallets que trocam,
       transferem, fornecem liquidez e emprestam de forma aleatória
       (`SEED` reproduzível), para a chain parecer viva e o TVL ser realista.
-- [ ] **Fase 5: campanha antes/depois** (`lab/campaign.sh`): executa todos os
-      ataques da suíte contra o vulnerável e depois contra o protegido, em
-      **fork em memória** da Anvil viva (sem alterar a chain), e emite
-      relatório com perdas em tokens e em USD nocional, total, e % de redução,
-      mais comparação com casos históricos (valores aproximados).
+- [x] **Fase 5: campanha antes/depois** (`lab/campaign.sh` +
+      `script/Campaign.s.sol`, concluída): executa os 8 ataques contra o
+      vulnerável e depois contra o protegido, em **simulação em memória** (sem
+      alterar nenhuma chain), com `SCALES`, e emite relatório (tabela, `.md` e
+      `.json`) com perdas em tokens e em USD nocional, total, % de redução e
+      comparação com casos históricos (valores aproximados).
 
 ## Como medir o estrago (Fase 5)
 

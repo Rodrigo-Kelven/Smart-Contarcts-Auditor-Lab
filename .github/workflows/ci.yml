@@ -31,6 +31,13 @@ jobs:
       # O teste de fork e ignorado (skip) quando MAINNET_RPC_URL nao esta definido.
       - name: Testes
         run: forge test -vvv
+      # Smoke da campanha: a suite protegida nao pode ter perda nenhuma.
+      - name: Campanha antes/depois
+        run: |
+          SCALES=1 ./lab/campaign.sh
+          if grep -E '"perda_protegida": [0-9.]*[1-9]' reports/*.json; then
+            echo "ACHADO: a suite protegida teve perda"; exit 1
+          fi
 
   # Qualidade dos scripts do laboratorio.
   shellcheck:
