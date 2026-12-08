@@ -56,11 +56,7 @@ contract SimpleAMM {
         emit Swap(msg.sender, false, amountIn, amountOut);
     }
 
-    function _getAmountOut(uint256 amountIn, uint256 reserveIn, uint256 reserveOut)
-        internal
-        pure
-        returns (uint256)
-    {
+    function _getAmountOut(uint256 amountIn, uint256 reserveIn, uint256 reserveOut) internal pure returns (uint256) {
         // Fórmula sem taxa, de propósito: x * y = k
         uint256 numerator = amountIn * reserveOut;
         uint256 denominator = reserveIn + amountIn;

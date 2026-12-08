@@ -47,7 +47,10 @@ contract HistoricalHackTest is Test {
     address constant TOKEN_OF_INTEREST = address(0); // ex.: o token drenado
 
     function setUp() public {
-        string memory rpcUrl = vm.envString("MAINNET_RPC_URL");
+        string memory rpcUrl = vm.envOr("MAINNET_RPC_URL", string(""));
+        if (bytes(rpcUrl).length == 0) {
+            vm.skip(true); // sem RPC de mainnet configurado: ignora em vez de falhar
+        }
         if (FORK_BLOCK == 0) {
             vm.createSelectFork(rpcUrl);
         } else {

@@ -18,5 +18,7 @@ CURRENT=$(cast balance "$ADDRESS" --rpc-url "$RPC_URL")
 # nativa do bash (int64). Usamos python3 para somar como inteiro arbitrario.
 NEW_BALANCE=$(python3 -c "print($CURRENT + $WEI)")
 cast rpc anvil_setBalance "$ADDRESS" "$(cast to-hex "$NEW_BALANCE")" --rpc-url "$RPC_URL" > /dev/null
+# setBalance nao cria bloco; sem um bloco novo o MetaMask nao reconsulta o saldo.
+cast rpc anvil_mine --rpc-url "$RPC_URL" > /dev/null
 
 echo "Novo saldo: $(cast balance "$ADDRESS" --rpc-url "$RPC_URL" --ether) ETH"

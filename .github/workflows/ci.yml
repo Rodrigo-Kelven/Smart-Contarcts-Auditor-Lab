@@ -1,0 +1,73 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Qualidade: formatacao, build e testes (exploits + correcoes).
+  foundry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Instalar dependencias (lib/ nao e versionada)
+        run: |
+          forge install foundry-rs/forge-std --no-git
+          forge install OpenZeppelin/openzeppelin-contracts --no-git
+      - name: Formatacao
+        run: forge fmt --check
+      - name: Build
+        run: forge build
+      # O teste de fork e ignorado (skip) quando MAINNET_RPC_URL nao esta definido.
+      - name: Testes
+        run: forge test -vvv
+
+  # Qualidade dos scripts do laboratorio.
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: shellcheck -S warning lab/*.sh
+
+  # Seguranca: analise estatica dos contratos NAO vulneraveis.
+  # ponytail: informativo (nao bloqueia). Os contratos vulneraveis/exploits sao
+  # propositais e ficam fora; ainda ha achados em src/fixed e src/mocks
+  # (ex.: transfer sem checar retorno). Remova o "|| true" quando forem
+  # tratados e adicione --fail-high.
+  slither:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: |
+          forge install foundry-rs/forge-std --no-git
+          forge install OpenZeppelin/openzeppelin-contracts --no-git
+          pip install slither-analyzer
+      - name: Slither
+        run: |
+          slither . \
+            --filter-paths "lib|test|script|src/vulnerable|src/exploits" \
+            --exclude-informational \
+            --json slither.json || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slither-report
+          path: slither.json
+          if-no-files-found: warn

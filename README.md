@@ -25,14 +25,14 @@ forge install OpenZeppelin/openzeppelin-contracts --no-git
 
 - [Arquitetura](#arquitetura)
 - [Pré-requisitos](#pré-requisitos)
-- [1. Subir a chain local](#1-subir-a-chain-local)
-- [2. Deploy do laboratório](#2-deploy-do-laboratório)
-- [3. Conectar a wallet do celular](#3-conectar-a-wallet-do-celular)
-- [4. Rodar os exploits (provar vulnerabilidade → corrigir → provar correção)](#4-rodar-os-exploits)
-- [5. Análise estática (Slither)](#5-análise-estática-slither)
-- [6. Fork de mainnet com hack histórico real](#6-fork-de-mainnet-com-hack-histórico-real)
+- [1. Subir o laboratório (um único comando)](#1-subir-o-laboratório-um-único-comando)
+- [2. Conectar a wallet](#2-conectar-a-wallet)
+- [3. Rodar os exploits (provar vulnerabilidade → corrigir → provar correção)](#3-rodar-os-exploits)
+- [4. Análise estática (Slither)](#4-análise-estática-slither)
+- [5. Fork de mainnet com hack histórico real](#5-fork-de-mainnet-com-hack-histórico-real)
 - [Catálogo de vulnerabilidades do laboratório](#catálogo-de-vulnerabilidades-do-laboratório)
 - [Roteiro sugerido da palestra](#roteiro-sugerido-da-palestra)
+- [Qualidade e segurança (CI)](#qualidade-e-segurança-ci)
 - [Troubleshooting](#troubleshooting)
 
 ## Arquitetura
@@ -62,66 +62,71 @@ Anvil (chain EVM local, porta 8545)
 - `ngrok` ou `cloudflared` (para expor o RPC local à internet), **ou**
   celular e notebook na mesma rede Wi-Fi.
 - (Opcional) [Slither](https://github.com/crytic/slither) para análise estática.
-- (Opcional, só para a seção 6) uma URL de RPC de arquivo de mainnet
+- (Opcional, só para a seção 5) uma URL de RPC de arquivo de mainnet
   (Alchemy/Infura/QuickNode — o tier gratuito já serve).
 
-## 1. Subir a chain local
-
-Em um terminal, deixe rodando durante toda a palestra:
+## 1. Subir o laboratório (um único comando)
 
 ```bash
-./lab/start-anvil.sh
+./lab/lab.sh
 ```
 
-Isso sobe a Anvil em `http://0.0.0.0:8545`, chain id `31337`, com 10 contas
-pré-financiadas com 10.000 ETH cada (chaves privadas conhecidas, impressas
-no próprio terminal da Anvil).
+Esse script faz tudo em sequência e deixa o laboratório no ar até você dar
+`Ctrl+C`:
 
-## 2. Deploy do laboratório
+1. Sobe a Anvil em `http://127.0.0.1:8545`, chain id `31337`.
+2. Abre um túnel HTTPS (`cloudflared` ou `ngrok`, se instalado) para o celular.
+3. Mostra os dados para cadastrar a rede no MetaMask (nome, URL RPC, chain id,
+   símbolo).
+4. Pede o endereço da sua wallet (valida o formato `0x` + 40 hex).
+5. Faz o deploy de todos os contratos (vulneráveis + corrigidos + mocks) e
+   financia a wallet com 50 ETH + 10.000 de cada token mock (LTA/LTB).
 
-Em outro terminal, descubra o endereço público da wallet do seu celular
-(abra o MetaMask, copie o endereço) e rode:
-
-```bash
-export WALLET_ADDRESS=0xSeuEnderecoAqui
-./lab/deploy.sh
-```
-
-Isso faz o deploy de todos os contratos (vulneráveis + corrigidos + mocks) e,
-se `WALLET_ADDRESS` estiver definido, financia essa conta com 50 ETH + 10.000
-de cada token mock (LTA/LTB). Os endereços de cada contrato aparecem no
-terminal e também ficam salvos em
+Opções: `NO_TUNNEL=1` (sem túnel), `HOST=0.0.0.0` (aceitar conexões pelo IP da
+LAN), `PORT=` e `CHAIN_ID=`. Os endereços dos contratos ficam em
 `broadcast/Deploy.s.sol/31337/run-latest.json`.
 
-Se quiser financiar mais ETH depois, sem reimplantar nada:
+### Menu interativo
+
+Depois do deploy o script mostra a lista de wallets (a sua é a número 1, as
+contas da Anvil vêm em seguida) e abre um menu:
+
+| Opção | O que faz |
+|---|---|
+| 1 | Lista as wallets com saldo de ETH, LTA e LTB |
+| 2 | Cria moeda: escolha ETH, LTA ou LTB, o número da wallet e a quantidade |
+| 3 | Transfere entre wallets: escolha a moeda, o número de origem, o de destino e a quantidade |
+| 4 | Queima tokens (LTA/LTB) de uma wallet |
+| 5 | Força a atualização do saldo no MetaMask (minera blocos) |
+| 6 | Sai e encerra a Anvil e o túnel |
+
+Qualquer wallet da lista pode ser origem de uma transação, inclusive a do
+MetaMask, sem chave privada: a Anvil personifica as contas
+(`anvil_autoImpersonateAccount`). Isso só existe nesta chain local.
+
+Para dar mais ETH depois, sem reimplantar nada:
 
 ```bash
 ./lab/fund-wallet.sh 0xSeuEndereco 100   # +100 ETH
 ```
 
-## 3. Conectar a wallet do celular
+## 2. Conectar a wallet
 
-1. Exponha o RPC local:
-   ```bash
-   ./lab/tunnel.sh
-   ```
-   Copie a URL HTTPS gerada (`https://xxxx.ngrok-free.app` ou
-   `https://xxxx.trycloudflare.com`).
-2. No MetaMask Mobile: **Configurações → Redes → Adicionar rede → Adicionar
-   rede manualmente**:
-   - Nome da rede: `Lab Blockchain Security`
-   - URL do RPC: a URL do túnel (do passo anterior)
+1. No MetaMask (navegador ou celular): **Adicionar rede → manualmente**, com os
+   dados que o `lab.sh` imprimiu:
+   - Nome da rede: `Lab Local`
+   - URL do RPC: `http://127.0.0.1:8545` no notebook, ou a URL do túnel no celular
    - Chain ID: `31337`
    - Símbolo da moeda: `ETH`
-3. Troque para essa rede no MetaMask. Seu saldo de 50 ETH (financiado no
-   passo 2) deve aparecer.
-4. Para ver os tokens mock (LTA/LTB): **Importar token** → cole o endereço
+2. Troque para essa rede. O saldo de 50 ETH deve aparecer.
+3. Para ver os tokens mock (LTA/LTB): **Importar token** → cole o endereço
    do `TokenA`/`TokenB` impresso no deploy.
 
-Alternativa sem túnel: celular e notebook na mesma Wi-Fi → use o IP local do
-notebook (`ip addr` / `ifconfig`) direto como RPC URL, ex. `http://192.168.0.42:8545`.
+Alternativa sem túnel: celular e notebook na mesma Wi-Fi → rode com
+`HOST=0.0.0.0 NO_TUNNEL=1 ./lab/lab.sh` e use o IP do notebook
+(`ip addr`), ex. `http://192.168.0.42:8545`.
 
-## 4. Rodar os exploits
+## 3. Rodar os exploits
 
 Cada vulnerabilidade tem um teste Foundry que (a) **prova o exploit**
 funcionando contra o contrato vulnerável e (b) **prova que o mesmo exploit
@@ -139,7 +144,7 @@ forge test --match-contract UnprotectedTreasuryTest -vvvv
 forge test --match-contract FlashLoanOracleManipulationTest -vvvv
 ```
 
-## 5. Análise estática (Slither)
+## 4. Análise estática (Slither)
 
 ```bash
 pip install slither-analyzer --break-system-packages
@@ -151,7 +156,7 @@ depois da correção (alguns warnings estilísticos do Forge/Slither sobre
 retorno de `transfer`/`transferFrom` não checado são propositais nos mocks
 didáticos — vale comentar isso se aparecer na tela).
 
-## 6. Fork de mainnet com hack histórico real
+## 5. Fork de mainnet com hack histórico real
 
 Veja `test/fork/HistoricalHack.t.sol` — é um template comentado para
 reproduzir, contra um fork real do mainnet, um hack DeFi histórico (sugestões
@@ -210,17 +215,48 @@ Pensado para público misto (pessoal de segurança + devs), ~45-60 min:
    histórico real, puxando a wallet do celular pra interagir com o
    ambiente, se o tempo e a conexão de internet do local permitirem.
 
+## Qualidade e segurança (CI)
+
+Dois workflows em `.github/workflows/` rodam a cada push na `main` e em todo
+pull request:
+
+- `ci.yml`
+  - `foundry`: `forge fmt --check`, `forge build` e `forge test`
+    (o teste de fork é ignorado sem `MAINNET_RPC_URL`);
+  - `shellcheck`: valida os scripts de `lab/`;
+  - `slither`: análise estática de `src/fixed` e `src/mocks` (os contratos
+    vulneráveis e os exploits ficam de fora de propósito). O relatório é
+    publicado como artefato e **não bloqueia** o merge, pois ainda há achados
+    a tratar, como `transfer` sem checar o retorno.
+- `security.yml`: `gitleaks` procura segredos no histórico.
+
+Para rodar localmente o mesmo que a CI: `forge fmt --check && forge build && forge test`.
+
 ## Troubleshooting
 
 - **`forge build` falha baixando o compilador Solidity**: em redes
   restritas, `binaries.soliditylang.org` pode estar bloqueado. Baixe um
   binário estático do solc em
   `https://github.com/ethereum/solidity/releases` e aponte `foundry.toml`
-  (`solc = "/caminho/para/o/binario"`) para ele — foi assim que este repo
+  (`solc = "/caminho/para/o/binario"`, no lugar de `solc_version`) para ele — foi assim que este repo
   foi montado.
-- **MetaMask não mostra saldo**: confirme a Chain ID (`31337`) e a URL do
-  RPC; reabra o túnel se a URL do ngrok/cloudflared tiver expirado (free
-  tier expira em algumas horas/reinícios).
+- **MetaMask não mostra saldo**: confirme a Chain ID (`31337`), a URL do
+  RPC (`http://127.0.0.1:8545` no notebook) e se a conta ativa é a que você
+  informou ao script. Verifique o saldo real com
+  `cast balance 0xSeuEndereco --ether --rpc-url http://127.0.0.1:8545`.
+- **Saldo certo na chain, mas o MetaMask não atualiza**: o MetaMask só
+  reconsulta o saldo quando vê um bloco novo. Use a opção 5 do menu (ou
+  `cast rpc anvil_mine 2`) e reabra o popup. Se reiniciou a Anvil, a chain
+  voltou ao bloco 0: use Configurações → Avançado → *Limpar dados da aba de
+  atividade*.
+- **O MetaMask sugere o símbolo `GO` para a Chain ID 31337**: é só a lista
+  pública de redes (a GoChain Testnet usou esse número). Mantenha `ETH`.
+- **Tokens LTA/LTB não aparecem**: use *Importar token* com os endereços
+  `TokenA`/`TokenB` impressos no deploy.
+- **`forge: comando não encontrado`**: instale com `foundryup` e adicione
+  `~/.foundry/bin` ao `PATH`.
+- **"já existe um RPC respondendo em 127.0.0.1:8545"**: há outra Anvil aberta.
+  Encerre-a antes de rodar `./lab/lab.sh`.
 - **"Stack too deep" ao compilar o script de deploy**: já resolvido via
   `via_ir = true` no `foundry.toml` — se adicionar mais contratos ao script,
   pode precisar quebrá-lo em múltiplas funções.
