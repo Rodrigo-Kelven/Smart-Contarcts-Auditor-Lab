@@ -11,18 +11,30 @@ fake) à chain local.
 chaves privadas usadas (contas padrão da Anvil) são públicas e conhecidas —
 nunca as use em uma rede real, e nunca importe uma chave real nesta chain.
 
-## Instalação inicial
-
-Este pacote vem sem a pasta `lib/` (dependências do Foundry) para ficar leve.
-Antes do primeiro `forge build`, rode:
+## Início rápido
 
 ```bash
-forge install foundry-rs/forge-std --no-git
+forge install foundry-rs/forge-std --no-git                 # 1) dependências (uma vez)
 forge install OpenZeppelin/openzeppelin-contracts --no-git
+./lab/lab.sh                                                # 2) terminal 1: chain, deploy, menu
+./lab/demo.sh                                               # 3) terminal 2: demonstrações dos ataques
 ```
+
+Só os testes, sem subir chain: `forge test --no-match-path "test/fork/*" -vvvv`.
+
+## Documentação
+
+| Documento | Para quê |
+|---|---|
+| [docs/COMO-OS-ATAQUES-FUNCIONAM.md](docs/COMO-OS-ATAQUES-FUNCIONAM.md) | Guia didático: analogias, passo a passo de cada ataque, casos reais e outros exemplos |
+| [docs/CATALOGO-DE-ATAQUES.md](docs/CATALOGO-DE-ATAQUES.md) | Ataques possíveis em Smart Contracts, Protocolos DeFi e na blockchain, com defesas e status no lab |
+| [docs/PLANO.md](docs/PLANO.md) | Roadmap: protocolo swap/empréstimo, bots, carteiras Anvil, campanha antes/depois |
+| [SECURITY.md](SECURITY.md) | Escopo e regras do repositório |
 
 ## Sumário
 
+- [Início rápido](#início-rápido)
+- [Documentação](#documentação)
 - [Arquitetura](#arquitetura)
 - [Pré-requisitos](#pré-requisitos)
 - [1. Subir o laboratório (um único comando)](#1-subir-o-laboratório-um-único-comando)
@@ -49,6 +61,9 @@ Anvil (chain EVM local, porta 8545)
   │                              MetaMask Mobile (wallet real do celular,
   │                              adicionada como rede custom, saldo
   │                              "fake" via anvil_setBalance / mint)
+  │
+  ├─ lab/demo.sh (outro terminal) ▶  preparar vítima → atacar → corrigir,
+  │                                  com a wallet que você escolher
   │
   └─ forge test (Foundry)  ──────▶  testes de exploit: provam o ataque no
                                      contrato vulnerável e provam que o
