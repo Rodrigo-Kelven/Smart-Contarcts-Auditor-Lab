@@ -1,0 +1,15 @@
+{
+  "name": "lab-bots",
+  "version": "1.0.0",
+  "description": "Bots autonomos do laboratorio (somente chain local)",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "viem": "2.58.10"
+  }
+}

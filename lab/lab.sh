@@ -8,7 +8,8 @@
 #
 # Variaveis opcionais: HOST (padrao 127.0.0.1; use 0.0.0.0 para acessar pelo IP
 # da LAN), PORT (8545), CHAIN_ID (31337), NO_TUNNEL=1 (nao abrir tunel),
-# ANVIL_ACCOUNTS (numero de contas da Anvil, padrao 20).
+# ANVIL_ACCOUNTS (numero de contas da Anvil, padrao 20), BLOCK_TIME (segundos
+# entre blocos; sem isso a Anvil minera a cada transacao).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -61,7 +62,8 @@ trap cleanup EXIT INT TERM
 
 # 1) Anvil ------------------------------------------------------------------
 echo "==> Subindo a Anvil em $HOST:$PORT (chain id $CHAIN_ID)..."
-anvil --host "$HOST" --port "$PORT" --chain-id "$CHAIN_ID" --accounts "$ANVIL_ACCOUNTS" --mnemonic "$MNEMONIC" >"$LOG_DIR/anvil.log" 2>&1 &
+anvil --host "$HOST" --port "$PORT" --chain-id "$CHAIN_ID" --accounts "$ANVIL_ACCOUNTS" --mnemonic "$MNEMONIC" \
+  ${BLOCK_TIME:+--block-time "$BLOCK_TIME"} >"$LOG_DIR/anvil.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 1 30); do
   cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 && break

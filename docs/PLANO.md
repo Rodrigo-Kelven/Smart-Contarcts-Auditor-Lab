@@ -34,7 +34,7 @@ testada antes da seguinte.
   - Cada peça com variante **vulnerável** e **corrigida**, e testes
     (exploit no vulnerável, falha no corrigido) mais fuzz/invariantes na
     versão corrigida (k não diminui, solvência, contabilidade de cotas).
-- [ ] **Fase 4: bots autônomos** (`bots/`, Node + viem): wallets que trocam,
+- [x] **Fase 4: bots autônomos** (`bots/`, Node + viem, concluída): wallets que trocam,
       transferem, fornecem liquidez e emprestam de forma aleatória
       (`SEED` reproduzível), para a chain parecer viva e o TVL ser realista.
 - [ ] **Fase 5: campanha antes/depois** (`lab/campaign.sh`): executa todos os

@@ -35,6 +35,8 @@ lab/.tunnel*
 
 # Node / Python
 node_modules/
+.claude-flow/
+reports/
 __pycache__/
 *.pyc
 .venv/

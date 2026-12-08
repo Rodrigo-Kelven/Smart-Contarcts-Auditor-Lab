@@ -275,6 +275,28 @@ vítima receber ~4.752 em vez de ~9.066 e rende ~4.805 ao atacante; o flash loan
 contra o MiniLend de preço spot rende ~49.550 LTA sem capital próprio e deixa o
 mercado com dívida podre; contra o TWAP reverte.
 
+### Chain "viva": bots autônomos (`lab/bots.sh`)
+
+Num **terceiro terminal**, com o `lab.sh` no ar, os bots dão vida à chain:
+cada bot é uma wallet (contas da Anvil a partir da #10) que, de forma aleatória,
+**transfere ETH e tokens para outros bots, troca na pool, adiciona/remove
+liquidez, fornece e toma emprestado no MiniLend e usa os vaults**, além de manter
+o TWAP atualizado. Assim o TVL e o movimento são realistas para as demos e para
+a campanha de ataques.
+
+```bash
+./lab/bots.sh                                  # 10 bots, ~1 ação a cada 2 s cada
+BOTS=15 ANVIL_ACCOUNTS=30 ...                  # mais bots (suba o lab com mais contas)
+SEED=42 INTERVAL_MS=500 ./lab/bots.sh          # reproduzível e mais rápido
+BLOCK_TIME=2 ./lab/lab.sh                      # blocos a cada 2 s, como numa chain real
+```
+
+Variáveis: `BOTS` (10), `INTERVAL_MS` (2000), `SEED`, `QUIET=1` (só o resumo
+periódico), `PORT`/`CHAIN_ID`. A cada 15 s imprime bloco atual, transações ok e
+com falha, ações por tipo, reservas da pool e caixa/empréstimos dos mercados.
+`Ctrl+C` encerra. Se a Anvil reiniciar, os bots esperam e tentam de novo. A
+primeira execução instala o `viem` (`npm ci`); precisa de Node.js 20+.
+
 ## Catálogo de vulnerabilidades do laboratório
 
 | # | Vulnerabilidade | Vulnerável | Corrigido | Exploit/teste |
