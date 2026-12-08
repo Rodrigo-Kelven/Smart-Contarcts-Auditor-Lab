@@ -44,6 +44,10 @@ testada antes da seguinte.
       `.json`) com perdas em tokens e em USD nocional, total, % de redução e
       comparação com casos históricos (valores aproximados).
 
+- [x] **Extra: painel ao vivo** (`dashboard/`, `lab/dashboard.sh`): blocos,
+      transações, alertas de ataque por heurística, estado do protocolo e
+      validadores simulados (rotulados como simulação).
+
 ## Como medir o estrago (Fase 5)
 
 - **Perda** = valor que sai do protocolo/vítima e vai ao atacante, menos o que

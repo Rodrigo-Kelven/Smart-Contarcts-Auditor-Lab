@@ -131,8 +131,15 @@ prepare() {
   mine
 }
 
+# Marca o evento no painel (./lab/dashboard.sh), se estiver rodando. Falha em silencio.
+mark() {
+  curl -s -m 1 -X POST "http://127.0.0.1:${DASH_PORT:-8787}/event" -H 'Content-Type: application/json' \
+    -d "{\"severity\":\"$1\",\"title\":\"$2\",\"detail\":\"$3\"}" >/dev/null 2>&1 || true
+}
+
 # --- 2) Atacar -----------------------------------------------------------------
 atk_reentrancy() {
+  mark critica "Ataque: reentrancia" "iniciado pelo demo.sh"
   local vault="${TARGET[reentrancy]}" atk
   echo "  Alvo (${KIND[reentrancy]}): $vault | vitima: ${VICTIM[reentrancy]}"
   echo "  Saldo do cofre ANTES : $(eth "$vault")"
@@ -144,6 +151,7 @@ atk_reentrancy() {
 }
 
 atk_txorigin() {
+  mark critica "Ataque: phishing tx.origin" "iniciado pelo demo.sh"
   local wallet="${TARGET[txorigin]}" victim="${VICTIM[txorigin]}" isca
   echo "  Alvo (${KIND[txorigin]}): $wallet | dona (vitima): $victim"
   echo "  Carteira ANTES : $(eth "$wallet")   | atacante: $(eth "$ATTACKER")"
@@ -154,6 +162,7 @@ atk_txorigin() {
 }
 
 atk_treasury() {
+  mark critica "Ataque: controle de acesso" "iniciado pelo demo.sh"
   local t="${TARGET[treasury]}"
   echo "  Alvo (${KIND[treasury]}): $t | dono (vitima): ${VICTIM[treasury]}"
   echo "  Tesouraria ANTES : $(eth "$t")   | atacante: $(eth "$ATTACKER")"
@@ -163,6 +172,7 @@ atk_treasury() {
 }
 
 atk_flash() {
+  mark critica "Ataque: flash loan + oraculo" "iniciado pelo demo.sh"
   local pool="${TARGET[flash]}" tka tkb amm lender atk
   tka="$(addr MockERC20 0)"; tkb="$(addr MockERC20 1)"; amm="$(addr SimpleAMM)"; lender="$(addr SimpleFlashLender)"
   echo "  Alvo (${KIND[flash]}): $pool"
@@ -175,6 +185,7 @@ atk_flash() {
 
 # --- 3) Corrigir: implantar a versao corrigida e migrar os fundos ---------------
 fix() {
+  mark info "Correcao aplicada" "versao corrigida implantada pelo demo.sh"
   local k="$1" w="${VICTIM[$1]}" old="${TARGET[$1]}" v new
   if [ "${KIND[$k]}" != vulneravel ]; then echo "  O alvo atual ja e a versao corrigida."; return 0; fi
   echo "  Contratos sao imutaveis: nao da para dar patch. A correcao e implantar a versao nova e migrar os fundos."

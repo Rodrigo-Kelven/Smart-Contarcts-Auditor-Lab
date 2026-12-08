@@ -1,0 +1,11 @@
+{
+  "name": "lab-dashboard",
+  "version": "1.0.0",
+  "description": "Painel ao vivo do laboratorio (somente chain local, somente leitura)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": { "viem": "2.58.10" }
+}

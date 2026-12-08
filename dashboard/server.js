@@ -1,0 +1,289 @@
+// Painel do laboratorio: acompanha a chain LOCAL (Anvil) e transmite blocos,
+// transacoes, estado do protocolo e alertas de ataque para o navegador (SSE).
+// So le a chain (nao envia transacoes) e escuta apenas em 127.0.0.1.
+//
+// Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), DASH_PORT (8787).
+import { readFileSync, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import {
+  createPublicClient, decodeFunctionData, defineChain, formatUnits, http, parseAbi, parseEventLogs,
+} from 'viem';
+import { mnemonicToAccount } from 'viem/accounts';
+
+const env = process.env;
+const RPC_URL = env.RPC_URL ?? 'http://127.0.0.1:8545';
+const CHAIN_ID = Number(env.CHAIN_ID ?? 31337);
+const PORT = Number(env.DASH_PORT ?? 8787);
+const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA (Anvil)
+const root = join(import.meta.dirname, '..');
+const HISTORY = 300;
+
+// ---------------------------------------------------------------- ABIs (so o que o painel decodifica)
+const abi = parseAbi([
+  'function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256)',
+  'function addLiquidity(address,address,uint256,uint256,address)',
+  'function removeLiquidity(address,address,uint256,address)',
+  'function supply(uint256)', 'function withdraw(uint256)', 'function depositCollateral(uint256)',
+  'function withdrawCollateral(uint256)', 'function borrow(uint256)', 'function repay(uint256)',
+  'function liquidate(address,uint256)', 'function deposit(uint256,address)',
+  'function redeem(uint256,address,address)', 'function transfer(address,uint256)',
+  'function approve(address,uint256)', 'function mint(address,uint256)', 'function withdrawAll()',
+  'function update()', 'function attack(uint256)', 'function claimReward()',
+]);
+const events = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'event Swap(address indexed to, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out)',
+  'event Borrowed(address indexed user, uint256 amount)',
+  'event Liquidated(address indexed liquidator, address indexed user, uint256 repaid, uint256 seized)',
+  'event Withdrawn(address indexed user, uint256 amount)',
+  'event WithdrawnAll(address indexed to, uint256 amount)',
+]);
+const stateAbi = parseAbi([
+  'function getPair(address,address) view returns (address)',
+  'function getReserves() view returns (uint256,uint256,uint256)',
+  'function token0() view returns (address)',
+  'function cash() view returns (uint256)',
+  'function totalBorrows() view returns (uint256)',
+  'function totalAssets() view returns (uint256)',
+]);
+
+const KIND = {
+  swapExactTokensForTokens: 'Swap', addLiquidity: 'Liquidez +', removeLiquidity: 'Liquidez -',
+  supply: 'Emprestimo: supply', withdraw: 'Saque', depositCollateral: 'Colateral +',
+  withdrawCollateral: 'Colateral -', borrow: 'Emprestimo: borrow', repay: 'Emprestimo: repay',
+  liquidate: 'Liquidacao', deposit: 'Deposito', redeem: 'Resgate', transfer: 'Transferencia token',
+  approve: 'Approve', mint: 'Mint', withdrawAll: 'Saque total', update: 'Atualiza TWAP',
+  attack: 'Ataque (contrato)', claimReward: 'Isca de phishing',
+};
+
+// ---------------------------------------------------------------- rotulos de enderecos
+const labels = new Map(); // endereco(minusculo) -> nome
+const roles = new Map(); // endereco -> 'reentrancyVault' | 'treasury' | 'vault'
+function label(a) { return a ? labels.get(a.toLowerCase()) ?? null : null; }
+for (let i = 0; i < 30; i++) {
+  const a = mnemonicToAccount(MNEMONIC, { addressIndex: i }).address.toLowerCase();
+  labels.set(a, i >= 10 ? `Bot #${i - 9} (conta ${i})` : `Conta #${i}`);
+}
+const creators = new Map(); // contrato -> quem criou (vistos enquanto o painel roda)
+let tokenA; let tokenB; let factory; const lends = []; const vaults = [];
+function loadBroadcast() {
+  const read = (s) => {
+    try {
+      return JSON.parse(readFileSync(join(root, 'broadcast', s, String(CHAIN_ID), 'run-latest.json'), 'utf8'))
+        .transactions.filter((t) => t.transactionType === 'CREATE');
+    } catch { return []; }
+  };
+  const seen = {};
+  for (const t of [...read('Deploy.s.sol'), ...read('DeployProtocol.s.sol')]) {
+    const n = seen[t.contractName] = (seen[t.contractName] ?? 0) + 1;
+    const addr = t.contractAddress.toLowerCase();
+    let name = t.contractName;
+    if (name === 'MiniLend') name += n === 1 ? ' (spot, vulneravel)' : ' (TWAP, corrigido)';
+    else if (name === 'MockERC20') name = n === 1 ? 'Token A' : n === 2 ? 'Token B' : `${name} #${n}`;
+    labels.set(addr, name);
+    if (t.contractName === 'MiniLend') lends.push({ addr: t.contractAddress, name, vulnerable: n === 1 });
+    if (t.contractName.startsWith('MiniVault')) { vaults.push({ addr: t.contractAddress, name }); roles.set(addr, 'vault'); }
+    if (t.contractName === 'ReentrancyVault' || t.contractName === 'ReentrancyVaultFixed') roles.set(addr, 'reentrancyVault');
+    if (t.contractName === 'UnprotectedTreasury' || t.contractName === 'UnprotectedTreasuryFixed') roles.set(addr, 'treasury');
+    if (t.contractName === 'MiniSwapFactory') factory = t.contractAddress;
+    if (name === 'Token A') tokenA = t.contractAddress;
+    if (name === 'Token B') tokenB = t.contractAddress;
+  }
+}
+
+// ---------------------------------------------------------------- cliente
+const chain = defineChain({
+  id: CHAIN_ID, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: [RPC_URL] } },
+});
+const pub = createPublicClient({ chain, transport: http(RPC_URL) });
+const fmt = (v, d = 2) => Number(formatUnits(v, 18)).toFixed(d);
+const json = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
+
+// ---------------------------------------------------------------- memoria e SSE
+const hist = { blocks: [], txs: [], alerts: [] };
+const clients = new Set();
+function push(list, item) { list.unshift(item); if (list.length > HISTORY) list.pop(); }
+function send(type, data) {
+  const msg = `event: ${type}\ndata: ${json(data)}\n\n`;
+  for (const c of clients) c.write(msg);
+}
+function alert(a) {
+  const item = { time: Date.now(), ...a };
+  push(hist.alerts, item);
+  send('alert', item);
+}
+
+// ---------------------------------------------------------------- processamento de blocos
+function decodeTx(tx) {
+  if (!tx.to) return { kind: 'Deploy de contrato', fn: null, args: [] };
+  if (!tx.input || tx.input === '0x') return { kind: 'Transferencia de ETH', fn: null, args: [] };
+  try {
+    const d = decodeFunctionData({ abi, data: tx.input });
+    return { kind: KIND[d.functionName] ?? d.functionName, fn: d.functionName, args: d.args ?? [] };
+  } catch { return { kind: 'Chamada de contrato', fn: null, args: [] }; }
+}
+
+// Heuristicas por padrao de transacao: servem para a demonstracao, nao substituem uma analise real.
+function detect(block, txs) {
+  const n = Number(block.number);
+  // 1) sanduiche: A compra X->Y, vitima X->Y, A faz Y->X, tudo no mesmo bloco
+  const swaps = txs.filter((t) => t.fn === 'swapExactTokensForTokens' && t.status === 'success');
+  outer: for (let i = 0; i < swaps.length; i++) {
+    for (let k = i + 2; k < swaps.length; k++) {
+      const [a, v, b] = [swaps[i], swaps[i + 1], swaps[k]];
+      if (a.from === b.from && a.from !== v.from && a.args[2] === v.args[2] && a.args[2] === b.args[3]) {
+        alert({ severity: 'alta', type: 'Sanduiche (MEV)', block: n, tx: v.hash, title: 'Possivel sanduiche', detail: `${label(a.from) ?? a.from} comprou antes e vendeu depois da troca de ${label(v.from) ?? v.from} no mesmo bloco.` });
+        break outer;
+      }
+    }
+  }
+  for (const t of txs) {
+    // 2) reentrancia: varios Withdrawn do mesmo contrato numa unica tx
+    const per = {};
+    for (const e of t.events.filter((x) => x.name === 'Withdrawn')) per[e.address] = (per[e.address] ?? 0) + 1;
+    for (const [addr, c] of Object.entries(per)) {
+      if (c >= 3) alert({ severity: 'critica', type: 'Reentrancia', block: n, tx: t.hash, title: 'Saques repetidos na mesma tx', detail: `${c} saques de ${label(addr) ?? addr} numa unica transacao de ${label(t.from) ?? t.from}.` });
+    }
+    // 2b) isca de phishing (tx.origin): chamada claimReward() num contrato nao catalogado
+    if (t.fn === 'claimReward' && !label(t.to)) {
+      alert({ severity: 'alta', type: 'Phishing (tx.origin)', block: n, tx: t.hash, title: 'Isca claimReward() executada', detail: `${label(t.from) ?? t.from} chamou uma isca que pode agir em nome dele se algum contrato confiar em tx.origin.` });
+    }
+    // 3) liquidacao
+    for (const e of t.events.filter((x) => x.name === 'Liquidated')) {
+      const l = lends.find((x) => x.addr.toLowerCase() === e.address);
+      alert({ severity: l?.vulnerable ? 'alta' : 'media', type: 'Liquidacao', block: n, tx: t.hash, title: `Liquidacao em ${label(e.address) ?? e.address}`, detail: `Colateral tomado: ${fmt(e.args.seized)} por divida paga de ${fmt(e.args.repaid)}.` });
+    }
+    // 4) flash loan + manipulacao: contrato sem rotulo fazendo Swap e Borrowed na mesma tx
+    if (t.toIsContract && !label(t.to) && t.events.some((e) => e.name === 'Swap') && t.events.some((e) => e.name === 'Borrowed')) {
+      alert({ severity: 'critica', type: 'Flash loan + oraculo', block: n, tx: t.hash, title: 'Swap e emprestimo na mesma tx', detail: `Contrato nao catalogado ${t.to} moveu o preco da pool e emprestou na mesma transacao (padrao de manipulacao de oraculo).` });
+    }
+    // 5) tesouraria: saque total por quem nao criou o contrato (se o criador e desconhecido, so Conta #0 vale)
+    for (const e of t.events.filter((x) => x.name === 'WithdrawnAll')) {
+      const legit = creators.has(e.address) ? creators.get(e.address) === t.from : label(t.from) === 'Conta #0';
+      if (!legit) alert({ severity: 'critica', type: 'Controle de acesso', block: n, tx: t.hash, title: 'Saque total da tesouraria', detail: `${label(t.from) ?? t.from} esvaziou ${label(e.address) ?? e.address} sem ser quem a criou.` });
+    }
+    // 6) doacao direta a um vault (inflacao do primeiro depositor)
+    if (t.fn === 'transfer' && roles.get(String(t.args[0]).toLowerCase()) === 'vault') {
+      alert({ severity: 'media', type: 'Inflacao do vault', block: n, tx: t.hash, title: 'Doacao direta ao vault', detail: `${label(t.from) ?? t.from} transferiu tokens direto para ${label(t.args[0])}, sem depositar (possivel inflacao do preco da cota).` });
+    }
+  }
+}
+
+async function processBlock(number) {
+  const block = await pub.getBlock({ blockNumber: number, includeTransactions: true });
+  const logs = block.transactions.length ? await pub.getLogs({ fromBlock: number, toBlock: number }) : [];
+  const txs = await Promise.all(block.transactions.map(async (tx) => {
+    const r = await pub.getTransactionReceipt({ hash: tx.hash });
+    const code = tx.to ? await pub.getCode({ address: tx.to }) : undefined;
+    const d = decodeTx(tx);
+    if (!tx.to && r.contractAddress) creators.set(r.contractAddress.toLowerCase(), tx.from.toLowerCase());
+    const evs = parseEventLogs({ abi: events, logs: logs.filter((l) => l.transactionHash === tx.hash), strict: false })
+      .map((e) => ({ name: e.eventName, address: e.address.toLowerCase(), args: e.args ?? {} }));
+    return {
+      hash: tx.hash, from: tx.from.toLowerCase(), to: tx.to?.toLowerCase() ?? null, value: tx.value, block: Number(block.number),
+      kind: d.kind, fn: d.fn, args: d.args.map((a) => (typeof a === 'string' ? a.toLowerCase() : a)),
+      status: r.status, gasUsed: r.gasUsed, toIsContract: !!code && code !== '0x', events: evs,
+    };
+  }));
+  detect(block, txs);
+  const view = txs.map((t) => ({
+    hash: t.hash, block: t.block, status: t.status, kind: t.kind, gas: t.gasUsed, value: t.value,
+    from: label(t.from) ?? t.from, to: label(t.to) ?? t.to,
+  }));
+  const b = {
+    number: Number(block.number), hash: block.hash, timestamp: Number(block.timestamp), txs: txs.length,
+    gasUsed: block.gasUsed, gasLimit: block.gasLimit, miner: block.miner,
+  };
+  push(hist.blocks, b);
+  for (const t of view.toReversed()) push(hist.txs, t);
+  send('block', { block: b, txs: view });
+}
+
+// ---------------------------------------------------------------- estado do protocolo e do no
+const tryIt = async (f) => { try { return await f(); } catch { return null; } };
+async function snapshot() {
+  const s = { node: {}, protocol: null };
+  s.node = {
+    client: await tryIt(() => pub.request({ method: 'web3_clientVersion' })),
+    chainId: CHAIN_ID, rpc: RPC_URL,
+    peers: await tryIt(async () => Number(await pub.request({ method: 'net_peerCount' }))),
+    gasPrice: await tryIt(async () => Number(await pub.getGasPrice())),
+    pending: await tryIt(async () => (await pub.getBlock({ blockTag: 'pending' })).transactions.length),
+  };
+  if (factory && tokenA && tokenB) {
+    s.protocol = await tryIt(async () => {
+      const read = (address, functionName, args = []) => pub.readContract({ address, abi: stateAbi, functionName, args });
+      const pair = await read(factory, 'getPair', [tokenA, tokenB]);
+      const [r0, r1] = await read(pair, 'getReserves');
+      const aIs0 = (await read(pair, 'token0')).toLowerCase() === tokenA.toLowerCase();
+      const [ra, rb] = aIs0 ? [r0, r1] : [r1, r0];
+      return {
+        pool: { tokenA: fmt(ra), tokenB: fmt(rb), priceBinA: ra ? Number(rb) / Number(ra) : null },
+        lends: await Promise.all(lends.map(async (l) => ({ name: l.name, cash: fmt(await read(l.addr, 'cash')), borrows: fmt(await read(l.addr, 'totalBorrows')) }))),
+        vaults: await Promise.all(vaults.map(async (v) => ({ name: v.name, assets: fmt(await read(v.addr, 'totalAssets')) }))),
+      };
+    });
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------- laco principal
+let lastState = null;
+let lastNum = -1;
+async function tick() {
+  try {
+    const head = Number(await pub.getBlockNumber());
+    if (lastNum >= 0 && head < lastNum) { // chain restaurada (evm_revert) ou reiniciada
+      hist.blocks.length = 0; hist.txs.length = 0;
+      send('reset', { head });
+      lastNum = head;
+    }
+    if (lastNum < 0) lastNum = Math.max(0, head - 20); // primeiro contato: ultimos blocos
+    if (!factory) loadBroadcast(); // o deploy pode terminar depois do painel subir
+    while (lastNum < head) { lastNum++; await processBlock(BigInt(lastNum)); }
+    send('head', { head, ok: true });
+  } catch (e) {
+    send('head', { ok: false, error: String(e.shortMessage ?? e.message).slice(0, 200) });
+  }
+}
+async function stateLoop() {
+  try { lastState = await snapshot(); send('state', lastState); } catch { /* proximo ciclo */ }
+}
+
+// ---------------------------------------------------------------- HTTP
+const html = readFileSync(join(import.meta.dirname, 'index.html'));
+function campaign() {
+  try {
+    const dir = join(root, 'reports');
+    const f = readdirSync(dir).filter((n) => n.startsWith('campaign-') && n.endsWith('.json')).sort().at(-1);
+    return f ? { file: f, ...JSON.parse(readFileSync(join(dir, f), 'utf8')) } : null;
+  } catch { return null; }
+}
+createServer((req, res) => {
+  if (req.url === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write(`event: hello\ndata: ${json({ ...hist, state: lastState, chainId: CHAIN_ID })}\n\n`);
+    clients.add(res);
+    req.on('close', () => clients.delete(res));
+  } else if (req.url === '/api/campaign') {
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(json(campaign()));
+  } else if (req.url === '/event' && req.method === 'POST') { // marcador manual (ex.: demo.sh)
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const { title = 'Evento', detail = '', severity = 'info' } = JSON.parse(body);
+        alert({ severity: String(severity).slice(0, 10), type: 'Demo', block: lastNum, title: String(title).slice(0, 120), detail: String(detail).slice(0, 300) });
+        res.writeHead(204).end();
+      } catch { res.writeHead(400).end(); }
+    });
+  } else if (req.url === '/' || req.url === '/index.html') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
+  } else res.writeHead(404).end();
+}).listen(PORT, '127.0.0.1', () => console.log(`Painel em http://127.0.0.1:${PORT}  (chain ${RPC_URL})`));
+
+setInterval(tick, 1000);
+setInterval(stateLoop, 2000);
+setInterval(() => send('ping', {}), 15000);

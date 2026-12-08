@@ -297,6 +297,33 @@ com falha, ações por tipo, reservas da pool e caixa/empréstimos dos mercados.
 `Ctrl+C` encerra. Se a Anvil reiniciar, os bots esperam e tentam de novo. A
 primeira execução instala o `viem` (`npm ci`); precisa de Node.js 20+.
 
+## Painel ao vivo (`lab/dashboard.sh`)
+
+Painel web **somente leitura** para acompanhar a chain local. Em outro terminal,
+com o `./lab/lab.sh` no ar:
+
+```bash
+./lab/dashboard.sh        # abre em http://127.0.0.1:8787
+```
+
+Mostra, em tempo real: blocos (mineração, uso de gás, tempo médio), todas as
+transações decodificadas (swaps, liquidez, empréstimos, vaults, transferências,
+reverts), estado do nó, reservas da pool, caixa/dívida dos mercados, vaults e o
+último relatório da campanha.
+
+- **Alertas de ataque** por heurística de padrão de transação: sanduíche (mesmo
+  endereço compra e vende em volta da troca de outro, no mesmo bloco),
+  reentrância (3+ saques do mesmo contrato numa tx), liquidação, flash loan +
+  manipulação (swap e empréstimo numa tx de contrato não catalogado), saque total
+  da tesouraria por quem não a criou, isca `claimReward()` e doação direta a vault.
+  São heurísticas para a demonstração, não um IDS de produção.
+- O `./lab/demo.sh` também marca no painel quando um ataque ou uma correção começa.
+- **Validadores são uma SIMULAÇÃO**, rotulada na tela: a Anvil é um nó único, sem
+  consenso. A tela mostra 5 5 validadores fictícios para ilustrar proposta,
+  atestação e finalização; o nó real aparece em "Nó real".
+- Escuta só em `127.0.0.1`; `DASH_PORT` muda a porta. Na primeira execução instala
+  o `viem` (precisa de Node.js 20+).
+
 ## Campanha antes/depois (`lab/campaign.sh`)
 
 Roda **todos os 8 ataques** do catálogo contra a suíte vulnerável e depois
