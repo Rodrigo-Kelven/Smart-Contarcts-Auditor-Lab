@@ -1,0 +1,58 @@
+# Segredos e credenciais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+keystore/
+secrets/
+*.mnemonic
+id_rsa*
+id_ed25519*
+.npmrc
+.netrc
+
+# Foundry
+out/
+cache/
+broadcast/
+lib/
+cache_hardhat/
+artifacts/
+crytic-export/
+.coverage*
+lcov.info
+*.profraw
+
+# Anvil / estado local
+anvil-state*.json
+*.anvil.json
+lab/*.log
+lab/.tunnel*
+
+# Node / Python
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Ferramentas de IA / agentes (estado local, pode conter contexto sensível)
+.claude/
+.claude-flow/
+.swarm/
+.mcp.json
+.hive-mind/
+memory/
+CLAUDE.local.md
+
+# IDE / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.log
