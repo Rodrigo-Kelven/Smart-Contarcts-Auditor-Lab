@@ -36,8 +36,19 @@ if cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
   exit 1
 fi
 
+# O MetaMask ignora blocos de numero MENOR que o ultimo que ele viu. Uma Anvil
+# reiniciada volta ao bloco 0 e o saldo no MetaMask "congela". Por isso a altura
+# e guardada ao sair e, na proxima subida, minera-se ate passar dela.
+HEIGHT_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab/last_block"
+save_height() {
+  local h
+  h="$(cast block-number --rpc-url "$RPC_URL" 2>/dev/null)" || return 0
+  mkdir -p "$(dirname "$HEIGHT_FILE")" && echo "$h" >"$HEIGHT_FILE"
+}
+
 PIDS=()
 cleanup() {
+  save_height
   echo; echo "Encerrando..."
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
   rm -rf "$LOG_DIR"
@@ -104,6 +115,9 @@ while true; do
   echo "  Endereco invalido: precisa ter '0x' + 40 caracteres hexadecimais (42 no total)."
 done
 export WALLET_ADDRESS
+# O demo.sh (outro terminal) le este arquivo para oferecer sua wallet como vitima.
+mkdir -p "$(dirname "$HEIGHT_FILE")"
+if [ -n "$WALLET_ADDRESS" ]; then echo "$WALLET_ADDRESS" >"$(dirname "$HEIGHT_FILE")/wallet"; else rm -f "$(dirname "$HEIGHT_FILE")/wallet"; fi
 
 # 5) Deploy + financiamento -------------------------------------------------
 echo
@@ -120,6 +134,12 @@ if [ -n "$WALLET_ADDRESS" ]; then
 fi
 echo "Enderecos completos: broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
 echo "Mais saldo ao vivo: ./lab/fund-wallet.sh <endereco> <ETH>"
+last="$(cat "$HEIGHT_FILE" 2>/dev/null || echo 0)"; now="$(cast block-number --rpc-url "$RPC_URL")"
+if [ "$last" -ge "$now" ]; then
+  cast rpc anvil_mine "$((last - now + 20))" --rpc-url "$RPC_URL" >/dev/null
+  echo "Altura ajustada para o bloco $(cast block-number --rpc-url "$RPC_URL") (a sessao anterior terminou no $last): assim o MetaMask nao ignora o saldo."
+fi
+save_height
 echo
 # 6) Menu interativo --------------------------------------------------------
 # Qualquer wallet da lista pode ser origem de transacao (sem chave privada):
@@ -222,8 +242,9 @@ EOF
       tx "$ASK_WALLET" "$ASK_TOKEN" 'burn(uint256)' "$(cast to-wei "$ASK_AMOUNT")" ;;
     5)
       # O MetaMask so reconsulta o saldo quando ve um bloco novo.
-      cast rpc anvil_mine 2 --rpc-url "$RPC_URL" >/dev/null
-      echo "  Bloco $(cast block-number --rpc-url "$RPC_URL") minerado. Reabra o popup do MetaMask se o saldo nao mudar em alguns segundos." ;;
+      cast rpc anvil_mine 2 --rpc-url "$RPC_URL" >/dev/null; save_height
+      echo "  Bloco $(cast block-number --rpc-url "$RPC_URL") minerado. Reabra o popup do MetaMask se o saldo nao mudar em alguns segundos."
+      echo "  Ainda parado? Troque de rede no MetaMask e volte (ou Ajustes > Avancado > Limpar dados da aba de atividade)." ;;
     6) break ;;
     *) echo "Opcao invalida." ;;
   esac

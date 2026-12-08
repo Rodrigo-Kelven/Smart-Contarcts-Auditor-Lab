@@ -144,6 +144,44 @@ forge test --match-contract UnprotectedTreasuryTest -vvvv
 forge test --match-contract FlashLoanOracleManipulationTest -vvvv
 ```
 
+### Demonstrações ao vivo na chain local (`lab/demo.sh`)
+
+Os testes acima rodam numa EVM em memória. Para a plateia ver o **saldo
+mudando no MetaMask**, use o `demo.sh` num **segundo terminal**, com o
+`./lab/lab.sh` já no ar:
+
+```bash
+./lab/demo.sh        # PORT= e CHAIN_ID= se mudou no lab.sh
+```
+
+Escolha o ataque (1 a 4) e use o submenu, com três passos **independentes**:
+
+| Passo | O que faz |
+|---|---|
+| 1. Preparar vítima | Você escolhe a **wallet** (a sua do MetaMask, que o `lab.sh` registra, ou uma conta da Anvil) e quantos ETH colocar. Ela implanta e financia um contrato **vulnerável novo**, então o dinheiro em risco é o dela. |
+| 2. Atacar | Ataca o alvo atual (conta #1 da Anvil como atacante) e mostra saldos antes e depois. |
+| 3. Corrigir | Contratos são imutáveis, então corrigir é **implantar a versão corrigida e migrar os fundos**. O alvo passa a ser o contrato novo; ataque de novo e veja falhar. |
+
+Sem preparar nada, o alvo é o contrato vulnerável do `lab.sh` (dono = conta
+#0). O flash loan não tem wallet vítima: o alvo é o pool do protocolo, e
+"corrigir" troca para o pool com oráculo externo. Se você atacar **antes** de
+corrigir, a migração mostra o "tarde demais": o dinheiro já saiu.
+A opção 5 do menu restaura o estado do início (snapshot da Anvil).
+Ao fim de cada passo o script minera blocos para o MetaMask atualizar.
+
+Roteiro sugerido (cada passo é um comando do submenu): preparar vítima → atacar
+(saldo cai) → corrigir → atacar de novo (reverte).
+
+| Ataque | Atacando o vulnerável | Atacando o corrigido |
+|---|---|---|
+| Reentrância | cofre com 3 ETH vai a 0; atacante sai com 4 ETH (entrou com 1) | tx confirma, mas o atacante só recupera o 1 ETH dele; cofre segue com 3 ETH |
+| `tx.origin` / phishing | a dona chama a isca e a carteira é esvaziada | reverte com `nao autorizado` |
+| Sem controle de acesso | qualquer um chama `withdrawAll()` e leva tudo | reverte com `onlyOwner` |
+| Flash loan + oráculo | pool vai de 50.000 a 26.000 LTA; atacante, sem capital, lucra 4.000 LTA | reverte com `sem fundos para quitar o flash loan` |
+
+Se o MetaMask reclamar de nonce depois de restaurar: Configurações → Avançado
+→ **Limpar dados da aba de atividade**.
+
 ## 4. Análise estática (Slither)
 
 ```bash
@@ -202,8 +240,8 @@ Pensado para público misto (pessoal de segurança + devs), ~45-60 min:
    modelo de ameaças de consenso (51%, MEV), por que "não dá pra simplesmente
    dar patch" como em software tradicional.
 3. **Demo ao vivo 1 — Reentrância (10 min)** — mostrar o cofre, a wallet do
-   celular interagindo, rodar o exploit com `-vvvv`, corrigir, rodar de
-   novo e mostrar o revert.
+   celular interagindo, rodar o exploit com `-vvvv` (ou a opção 1 do
+   `./lab/demo.sh`), corrigir, rodar de novo e mostrar o revert.
 4. **Demo ao vivo 2 — `tx.origin` / phishing (5 min)** — mostrar o vetor de
    engenharia social por trás do bug técnico.
 5. **Segurança específica de DeFi (10 min)** — oráculos, flash loans,
