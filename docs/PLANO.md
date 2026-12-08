@@ -26,7 +26,7 @@ testada antes da seguinte.
 - [x] **Fase 2: carteiras da Anvil no MetaMask.** Mnemônica pública, N contas
       (`ANVIL_ACCOUNTS`), opção de menu que mostra chaves/mnemônica derivadas
       em tempo de execução, com aviso.
-- [ ] **Fase 3: protocolo MiniSwap + MiniLend** (`src/protocol/`):
+- [x] **Fase 3: protocolo MiniSwap + MiniLend** (`src/protocol/`, concluída):
   - Swap: fábrica, pares de produto constante com taxa 0,3 % e token LP,
     preço acumulado (TWAP), roteador com `amountOutMin` e `deadline`.
   - Empréstimo: juros por bloco, fator de saúde, liquidação com bônus.

@@ -42,6 +42,7 @@ Só os testes, sem subir chain: `forge test --no-match-path "test/fork/*" -vvvv`
 - [3. Rodar os exploits (provar vulnerabilidade → corrigir → provar correção)](#3-rodar-os-exploits)
 - [4. Análise estática (Slither)](#4-análise-estática-slither)
 - [5. Fork de mainnet com hack histórico real](#5-fork-de-mainnet-com-hack-histórico-real)
+- [6. Protocolo de exemplo: MiniSwap + MiniLend + vaults](#6-protocolo-de-exemplo-miniswap--minilend--vaults)
 - [Catálogo de vulnerabilidades do laboratório](#catálogo-de-vulnerabilidades-do-laboratório)
 - [Roteiro sugerido da palestra](#roteiro-sugerido-da-palestra)
 - [Qualidade e segurança (CI)](#qualidade-e-segurança-ci)
@@ -245,6 +246,35 @@ Preencha as constantes `FORK_BLOCK`, `VULNERABLE_PROTOCOL` e
 `TOKEN_OF_INTEREST` no arquivo depois de confirmar os valores reais no
 Etherscan/post-mortem do hack escolhido.
 
+## 6. Protocolo de exemplo: MiniSwap + MiniLend + vaults
+
+Um mini-protocolo DeFi, no estilo Uniswap + Compound, como **alvo de
+auditoria**. O `lab.sh` o implanta junto com o resto (`script/DeployProtocol.s.sol`).
+
+| Peça | Arquivo | O que é |
+|---|---|---|
+| Par de liquidez | `src/protocol/MiniSwapPair.sol` | Produto constante `x*y=k`, taxa 0,3 %, token LP, preço acumulado (TWAP) |
+| Fábrica | `src/protocol/MiniSwapFactory.sol` | Cria um par por combinação de tokens |
+| Roteadores | `src/protocol/MiniSwapRouter.sol` | **Corrigido** (confere `amountOutMin` e `deadline`) e **Vulnerável** (ignora os dois) |
+| Fontes de preço | `src/protocol/PriceSources.sol` | **Spot** (vulnerável) e **TWAP** (corrigida) |
+| Empréstimo | `src/protocol/MiniLend.sol` | Provedores, colateral, juros por bloco, liquidação com bônus. Versão vulnerável = preço spot + liquida 100 %; corrigida = TWAP + liquida no máximo 50 % |
+| Vaults | `src/protocol/MiniVault.sol` | ERC-4626 simplificado: **Vulnerável** (cotas inflaveis por doação) e **Corrigido** (cotas virtuais) |
+
+Ataques cobertos por testes em `test/protocol/` (cada um: funciona no
+vulnerável, falha no corrigido):
+
+```bash
+forge test --match-contract SandwichAttackTest -vvvv      # sanduíche / front-running
+forge test --match-contract MiniLendOracleTest -vvvv      # flash loan + oráculo spot, liquidação abusiva
+forge test --match-contract VaultInflationTest -vvvv      # inflação do primeiro depositor
+forge test --match-contract MiniSwapTest -vvv             # funcionamento + fuzz do invariante k
+```
+
+Números medidos nos testes (pool 100.000/100.000, preço 1:1): o sanduíche faz a
+vítima receber ~4.752 em vez de ~9.066 e rende ~4.805 ao atacante; o flash loan
+contra o MiniLend de preço spot rende ~49.550 LTA sem capital próprio e deixa o
+mercado com dívida podre; contra o TWAP reverte.
+
 ## Catálogo de vulnerabilidades do laboratório
 
 | # | Vulnerabilidade | Vulnerável | Corrigido | Exploit/teste |
@@ -253,6 +283,10 @@ Etherscan/post-mortem do hack escolhido.
 | 2 | `tx.origin` para autenticação (phishing) | `src/vulnerable/TxOriginWallet.sol` | `src/fixed/TxOriginWalletFixed.sol` | `test/exploits/TxOriginPhishing.t.sol` |
 | 3 | Controle de acesso ausente | `src/vulnerable/UnprotectedTreasury.sol` | `src/fixed/UnprotectedTreasuryFixed.sol` | `test/exploits/UnprotectedTreasury.t.sol` |
 | 4 | Manipulação de oráculo via flash loan | `src/vulnerable/LendingPoolVulnerable.sol` | `src/fixed/LendingPoolFixed.sol` | `test/exploits/FlashLoanOracleManipulation.t.sol` |
+| 5 | Sanduíche / sem proteção de slippage | `MiniSwapRouterVulnerable` | `MiniSwapRouter` | `test/protocol/SandwichAttack.t.sol` |
+| 6 | Oráculo spot no empréstimo (over-borrow) | `MiniLend` + `SpotPriceSource` | `MiniLend` + `TwapPriceSource` | `test/protocol/MiniLendOracle.t.sol` |
+| 7 | Liquidação abusiva (preço manipulado) | `MiniLend` + `SpotPriceSource` | `MiniLend` + `TwapPriceSource` | `test/protocol/MiniLendOracle.t.sol` |
+| 8 | Inflação do primeiro depositor (vault) | `MiniVaultVulnerable` | `MiniVaultFixed` | `test/protocol/VaultInflation.t.sol` |
 
 Para cada um, o padrão de correção usado:
 

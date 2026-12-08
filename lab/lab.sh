@@ -131,6 +131,15 @@ if ! forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLO
 fi
 grep -E "^\s+\S.*: +0x[0-9a-fA-F]{40}" "$LOG_DIR/deploy.log" | head -30 || true
 
+TOKEN_A="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
+TOKEN_B="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
+echo
+echo "==> Implantando o protocolo de exemplo (MiniSwap + MiniLend + vaults)..."
+if ! TOKEN_A="$TOKEN_A" TOKEN_B="$TOKEN_B" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast >"$LOG_DIR/protocol.log" 2>&1; then
+  cat "$LOG_DIR/protocol.log"; exit 1
+fi
+grep -E "^\s+\S.*: +0x[0-9a-fA-F]{40}" "$LOG_DIR/protocol.log" | head -20 || true
+
 echo
 if [ -n "$WALLET_ADDRESS" ]; then
   echo "Saldo de $WALLET_ADDRESS: $(cast balance "$WALLET_ADDRESS" --ether --rpc-url "$RPC_URL") ETH"
@@ -150,8 +159,6 @@ echo
 # a Anvil "personifica" a conta (anvil_autoImpersonateAccount).
 cast rpc anvil_autoImpersonateAccount true --rpc-url "$RPC_URL" >/dev/null
 DEPLOYER="$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")"
-TOKEN_A="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
-TOKEN_B="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
 
 WALLETS=(); LABELS=()
 if [ -n "$WALLET_ADDRESS" ]; then WALLETS+=("$WALLET_ADDRESS"); LABELS+=("sua wallet"); fi
