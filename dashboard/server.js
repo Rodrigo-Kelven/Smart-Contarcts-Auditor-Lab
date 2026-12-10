@@ -1,8 +1,9 @@
-// Painel do laboratorio: acompanha a chain LOCAL (Anvil) e transmite blocos,
+// Painel do laboratorio: acompanha a rede LOCAL (multi-node) e transmite blocos,
 // transacoes, estado do protocolo e alertas de ataque para o navegador (SSE).
 // So le a chain (nao envia transacoes) e escuta apenas em 127.0.0.1.
 //
-// Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), DASH_PORT (8787).
+// Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), DASH_PORT (8787),
+// BEACON_URL (Beacon API da rede multi-node: slots/epocas/validadores REAIS).
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -15,7 +16,8 @@ const env = process.env;
 const RPC_URL = env.RPC_URL ?? 'http://127.0.0.1:8545';
 const CHAIN_ID = Number(env.CHAIN_ID ?? 31337);
 const PORT = Number(env.DASH_PORT ?? 8787);
-const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA (Anvil)
+const BEACON_URL = env.BEACON_URL ?? '';
+const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA (Foundry)
 const root = join(import.meta.dirname, '..');
 const HISTORY = 300;
 
@@ -201,10 +203,39 @@ async function processBlock(number) {
   send('block', { block: b, txs: view });
 }
 
-// ---------------------------------------------------------------- estado do protocolo e do no
+// ---------------------------------------------------------------- consenso real (Beacon API)
 const tryIt = async (f) => { try { return await f(); } catch { return null; } };
+const beacon = async (path) => {
+  const r = await fetch(BEACON_URL + path, { signal: AbortSignal.timeout(3000) });
+  if (!r.ok) throw new Error(`beacon ${path}: ${r.status}`);
+  return r.json();
+};
+let slotsPerEpoch = 0;
+async function beaconSnapshot() {
+  if (!BEACON_URL) return null;
+  return tryIt(async () => {
+    if (!slotsPerEpoch) slotsPerEpoch = Number((await beacon('/eth/v1/config/spec')).data.SLOTS_PER_EPOCH);
+    const [hdr, fin, peers, ver, sync, vals, blk] = await Promise.all([
+      beacon('/eth/v1/beacon/headers/head'), beacon('/eth/v1/beacon/states/head/finality_checkpoints'),
+      beacon('/eth/v1/node/peer_count'), beacon('/eth/v1/node/version'), beacon('/eth/v1/node/syncing'),
+      beacon('/eth/v1/beacon/states/head/validators'), beacon('/eth/v2/beacon/blocks/head'),
+    ]);
+    const slot = Number(hdr.data.header.message.slot);
+    const active = vals.data.filter((v) => v.status.startsWith('active')).length;
+    return {
+      slot, epoch: Math.floor(slot / slotsPerEpoch), slotsPerEpoch,
+      proposer: Number(hdr.data.header.message.proposer_index),
+      attestations: blk.data.message.body.attestations.length,
+      justified: Number(fin.data.current_justified.epoch), finalized: Number(fin.data.finalized.epoch),
+      validators: { active, total: vals.data.length }, peers: Number(peers.data.connected),
+      client: ver.data.version, syncing: sync.data.is_syncing, optimistic: sync.data.is_optimistic ?? false,
+    };
+  });
+}
+
+// ---------------------------------------------------------------- estado do protocolo e do no
 async function snapshot() {
-  const s = { node: {}, protocol: null };
+  const s = { node: {}, protocol: null, beacon: await beaconSnapshot() };
   s.node = {
     client: await tryIt(() => pub.request({ method: 'web3_clientVersion' })),
     chainId: CHAIN_ID, rpc: RPC_URL,

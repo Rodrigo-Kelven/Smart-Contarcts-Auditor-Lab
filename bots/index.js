@@ -1,6 +1,6 @@
 // Bots autonomos do laboratorio: wallets que geram atividade aleatoria na chain
-// LOCAL (Anvil), para ela parecer viva: transferencias de ETH e tokens, swaps,
-// liquidez, emprestimos e vaults. Usa so as contas da mnemonica PUBLICA da Anvil.
+// LOCAL (multi-node), para ela parecer viva: transferencias de ETH e tokens, swaps,
+// liquidez, emprestimos e vaults. Usa so as contas da mnemonica PUBLICA do Foundry.
 //
 // Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), BOTS (10),
 // FIRST_ACCOUNT (10), INTERVAL_MS (2000), SEED (aleatoria; fixe para reproduzir),
@@ -20,7 +20,7 @@ const FIRST_ACCOUNT = Number(env.FIRST_ACCOUNT ?? 10);
 const INTERVAL_MS = Number(env.INTERVAL_MS ?? 2000);
 const SEED = Number(env.SEED ?? Math.floor(Math.random() * 2 ** 31));
 const QUIET = env.QUIET === '1';
-// Mnemonica padrao da Anvil/Foundry: PUBLICA, so serve para esta chain local.
+// Mnemonica padrao do Foundry: PUBLICA, so serve para esta chain local.
 const MNEMONIC = 'test test test test test test test test test test test junk';
 
 // ---------------------------------------------------------------- aleatoriedade com semente
@@ -124,7 +124,7 @@ for (let i = 0; i < BOTS; i++) {
   bots.push({ n: i, name: `bot${String(i).padStart(2, '0')}`, account, address: account.address, wallet });
 }
 if ((await pub.getBalance({ address: bots.at(-1).address })) === 0n) {
-  throw new Error(`a conta #${FIRST_ACCOUNT + BOTS - 1} nao tem saldo. Suba o lab com ANVIL_ACCOUNTS=${FIRST_ACCOUNT + BOTS} (ou reduza BOTS).`);
+  throw new Error(`a conta #${FIRST_ACCOUNT + BOTS - 1} nao tem saldo. A rede financia 20 contas (lab/network.yaml): reduza BOTS.`);
 }
 const other = (b) => pick(bots.filter((x) => x !== b));
 
@@ -148,13 +148,18 @@ async function ensure(b, token, need) {
   const bal = await read(token, erc20, 'balanceOf', [b.address]);
   if (bal < need) await pub.waitForTransactionReceipt({ hash: await send(b, token, erc20, 'mint', [b.address, 50_000n * 10n ** 18n]) });
 }
-async function approveAll(b) {
+// Saldo + aprovacoes de um bot: envia tudo em lote (o nonce 'pending' encadeia as txs) e espera os
+// recibos no fim. Numa rede com blocos de segundos isso evita ~13 esperas seguidas por bot.
+async function prepare(b) {
+  const hashes = [];
   for (const token of [tokenA, tokenB]) {
-    for (const spender of [router, ...lends, ...vaults]) {
-      await pub.waitForTransactionReceipt({ hash: await send(b, token, erc20, 'approve', [spender, maxUint256]) });
-    }
+    if ((await read(token, erc20, 'balanceOf', [b.address])) < 1n) hashes.push(await send(b, token, erc20, 'mint', [b.address, 50_000n * 10n ** 18n]));
   }
-  await pub.waitForTransactionReceipt({ hash: await send(b, pairAddr, pairAbi, 'approve', [router, maxUint256]) });
+  for (const token of [tokenA, tokenB]) {
+    for (const spender of [router, ...lends, ...vaults]) hashes.push(await send(b, token, erc20, 'approve', [spender, maxUint256]));
+  }
+  hashes.push(await send(b, pairAddr, pairAbi, 'approve', [router, maxUint256]));
+  await Promise.all(hashes.map((hash) => pub.waitForTransactionReceipt({ hash })));
 }
 
 // ---------------------------------------------------------------- acoes (peso, funcao)
@@ -274,7 +279,7 @@ async function summary() {
 
 console.log(`Bots no ar: ${BOTS} bots (contas #${FIRST_ACCOUNT}..#${FIRST_ACCOUNT + BOTS - 1}), SEED=${SEED}, intervalo ~${INTERVAL_MS} ms. Ctrl+C encerra.`);
 console.log('Preparando (saldo de tokens e aprovacoes)...');
-for (const b of bots) { await ensure(b, tokenA, 1n); await ensure(b, tokenB, 1n); await approveAll(b); }
+await Promise.all(bots.map(prepare)); // bots em paralelo: cada um tem o proprio nonce
 console.log('Pronto.');
 
 const summaryTimer = setInterval(summary, 15_000);

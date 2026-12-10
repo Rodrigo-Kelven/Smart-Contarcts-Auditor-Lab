@@ -15,7 +15,7 @@ testada antes da seguinte.
 ## Estado atual
 
 - 4 pares vulnerável/corrigido com teste de exploit (`test/exploits/`).
-- `lab/lab.sh` (Anvil, túnel, deploy, menu) e `lab/demo.sh` (preparar vítima,
+- `lab/lab.sh` (rede multi-node, túnel, deploy, menu) e `lab/demo.sh` (preparar vítima,
   atacar, corrigir, escolhendo a wallet).
 - CI: forge (fmt/build/test), shellcheck, Slither, gitleaks.
 
@@ -23,7 +23,7 @@ testada antes da seguinte.
 
 - [x] **Fase 1: documentação.** README reestruturado, guia didático,
       catálogo por segmento e este plano.
-- [x] **Fase 2: carteiras da Anvil no MetaMask.** Mnemônica pública, N contas
+- [x] **Fase 2: carteiras públicas no MetaMask.** Mnemônica pública, N contas
       (`ANVIL_ACCOUNTS`), opção de menu que mostra chaves/mnemônica derivadas
       em tempo de execução, com aviso.
 - [x] **Fase 3: protocolo MiniSwap + MiniLend** (`src/protocol/`, concluída):
@@ -48,6 +48,18 @@ testada antes da seguinte.
       transações, alertas de ataque por heurística, estado do protocolo e
       validadores simulados (rotulados como simulação).
 
+- [x] **Fase 6: rede multi-node real** (`lab/chain-up.sh`, `lab/network.yaml`,
+      `lab/chain-lib.sh`, concluída): Kurtosis + ethereum-package (3 nós
+      geth/reth + lighthouse, 384 validadores, PoS). Passou a ser a **única** rede do
+      laboratório (a Anvil foi removida): `lab.sh`, `demo.sh`, `bots.sh` e
+      `dashboard.sh` assinam por chave (sem impersonation) e "restaurar" reimplanta os
+      contratos. Portas fixas. Guia em [REDE-REAL.md](REDE-REAL.md).
+- [x] **Fase 7: painel com consenso real** (concluída): Beacon API no painel
+      (slot, época, proponente, atestações, validadores ativos, finalização).
+- [x] **Fase 8: MEV real** (`bots/mev.js`, `lab/mev.sh`, concluída): searcher que
+      observa o mempool e monta front-run/back-run por gorjeta; compara o roteador
+      vulnerável (vítima perde ~30 %) com o corrigido (troca reverte).
+
 ## Como medir o estrago (Fase 5)
 
 - **Perda** = valor que sai do protocolo/vítima e vai ao atacante, menos o que
@@ -64,10 +76,12 @@ testada antes da seguinte.
   assinatura, governança por flash loan.
 - Slither no CI também para `src/protocol` (a versão corrigida).
 - Fuzzing mais longo e invariantes em CI noturno.
+- Rede real: Blockscout (exige config do verificador), mev-boost/builder, painel
+  consultando os 3 nós, Besu QBFT como alternativa leve, derrubar um nó no painel.
 - Relatório de auditoria em Markdown gerado a partir dos testes.
 
 ## Princípios
 
 - Tudo local e reproduzível; nada aponta para redes reais.
 - Todo achado tem **prova (teste)** e **correção verificada**.
-- Chaves usadas são só as públicas da Anvil; nada de segredo no repositório.
+- Chaves usadas são só as públicas da mnemônica padrão do Foundry; nada de segredo no repositório.

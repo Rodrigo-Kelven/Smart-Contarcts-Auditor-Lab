@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Demonstracoes ao vivo dos ataques. Rode em OUTRO terminal, com ./lab/lab.sh
-# ja no ar (ele sobe a Anvil e faz o deploy).
+# ja no ar (ele usa a rede multi-node e faz o deploy).
 #
 # Para cada ataque ha tres passos independentes:
 #   1) Preparar vitima : a wallet que voce escolher financia um contrato
@@ -12,19 +12,20 @@
 # Sem preparar nada, o alvo e o contrato vulneravel implantado pelo lab.sh.
 # O flash loan nao tem wallet vitima: o alvo e o pool do protocolo.
 #
-# Uso: ./lab/demo.sh        (variaveis opcionais: PORT=8545, CHAIN_ID=31337)
+# Uso: ./lab/demo.sh        (rede no ar: ./lab/chain-up.sh)
+#
+# As txs sao assinadas com as chaves publicas das contas do laboratorio (sem
+# impersonation) e "Restaurar" reimplanta os contratos (nao existe evm_revert numa
+# rede de verdade).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$PATH:$HOME/.foundry/bin"
 export LC_NUMERIC=C
+source "$(dirname "$0")/chain-lib.sh"  # RPC_URL, CHAIN_ID, CACHE_DIR, key_of, list_accounts
 
-PORT="${PORT:-8545}"
-CHAIN_ID="${CHAIN_ID:-31337}"
-RPC_URL="http://127.0.0.1:$PORT"
 BROADCAST="broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab"
-# Contas #0 (dona dos contratos do deploy) e #1 (atacante) padrao da Anvil:
+# Contas #0 (dona dos contratos do deploy) e #1 (atacante) do laboratorio:
 # chaves publicas, so servem para a chain local.
 OWNER_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 ATTACKER_KEY="0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"
@@ -32,10 +33,8 @@ ATTACKER_KEY="0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
 for bin in cast forge jq; do
   command -v "$bin" >/dev/null || { echo "[erro] '$bin' nao encontrado."; exit 1; }
 done
-cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 || { echo "[erro] nenhuma Anvil em $RPC_URL. Suba o laboratorio antes: ./lab/lab.sh (outro terminal)."; exit 1; }
+cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 || { echo "[erro] a rede nao responde em $RPC_URL. Rode ./lab/chain-up.sh e depois ./lab/lab.sh (outro terminal)."; exit 1; }
 [ -f "$BROADCAST" ] || { echo "[erro] $BROADCAST nao existe. O lab.sh ja terminou o deploy?"; exit 1; }
-# Qualquer wallet da lista pode assinar sem chave privada (so nesta chain local).
-cast rpc anvil_autoImpersonateAccount true --rpc-url "$RPC_URL" >/dev/null
 
 ATTACKER="$(cast wallet address --private-key "$ATTACKER_KEY")"
 OWNER="$(cast wallet address --private-key "$OWNER_KEY")"
@@ -43,14 +42,17 @@ OWNER="$(cast wallet address --private-key "$OWNER_KEY")"
 # addr <Contrato> [indice]: endereco no ultimo deploy (MockERC20: 0=LTA, 1=LTB).
 addr() { jq -r --arg n "$1" --argjson i "${2:-0}" '[.transactions[] | select(.transactionType=="CREATE" and .contractName==$n)][$i].contractAddress' "$BROADCAST"; }
 
-[ "$(cast code "$(addr ReentrancyVault)" --rpc-url "$RPC_URL")" != 0x ] || { echo "[erro] contratos nao encontrados na Anvil (deploy antigo?). Reinicie o ./lab/lab.sh."; exit 1; }
+[ "$(cast code "$(addr ReentrancyVault)" --rpc-url "$RPC_URL")" != 0x ] || { echo "[erro] contratos nao encontrados na chain (deploy antigo?). Rode o ./lab/lab.sh de novo."; exit 1; }
 
 eth() { printf '%.4f ETH' "$(cast balance "$1" --ether --rpc-url "$RPC_URL")"; }
 tok() { printf '%.2f LTA' "$(cast format-units "$(cast call "$1" 'balanceOf(address)(uint256)' "$2" --rpc-url "$RPC_URL" | awk '{print $1}')" 18)"; }
 pool_liq() { printf '%.2f LTA' "$(cast format-units "$(cast call "$1" 'poolBalance()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')" 18)"; }
 
 # signer <chave-privada(66 chars) | endereco(42 chars)> -> flags em SIGNER.
-signer() { if [ "${#1}" -eq 66 ]; then SIGNER=(--private-key "$1"); else SIGNER=(--unlocked --from "$1"); fi; }
+signer() {
+  if [ "${#1}" -eq 66 ]; then SIGNER=(--private-key "$1")
+  else SIGNER=(--private-key "$(key_of "$1")"); fi  # sem impersonation: so contas do laboratorio
+}
 
 # deploy <Arquivo:Contrato> <signer> <valor_wei> [args do construtor...] -> imprime o endereco.
 deploy() {
@@ -74,18 +76,16 @@ send() {
   echo "  -> transacao REVERTIDA: ${reason:-$(echo "$out" | tail -1)}"; return 1
 }
 
-mine() { cast rpc anvil_mine 2 --rpc-url "$RPC_URL" >/dev/null; } # MetaMask so atualiza com bloco novo
-snapshot() { SNAP="$(cast rpc evm_snapshot --rpc-url "$RPC_URL" | tr -d '"')"; }
 
 # --- Escolha de wallet e valor -------------------------------------------------
 # pick_wallet -> PICKED (retorna 1 se a entrada acabou). A conta do atacante fica fora.
 pick_wallet() {
   local ws=() lb=() n=0 a i c
-  if [ -s "$CACHE_DIR/wallet" ]; then ws+=("$(cat "$CACHE_DIR/wallet")"); lb+=("sua wallet"); fi
+  # So contas com chave conhecida (as do laboratorio) assinam daqui; a wallet do MetaMask nao.
   while read -r a; do
-    if [ "${a,,}" != "${ATTACKER,,}" ]; then ws+=("$a"); lb+=("Anvil #$n"); fi
+    if [ "${a,,}" != "${ATTACKER,,}" ]; then ws+=("$a"); lb+=("Conta #$n"); fi
     n=$((n + 1))
-  done < <(cast rpc eth_accounts --rpc-url "$RPC_URL" | grep -o '0x[0-9a-fA-F]\{40\}')
+  done < <(list_accounts)
   printf '\n %-3s %-11s %-44s %s\n' "#" "origem" "endereco" "saldo"
   for i in "${!ws[@]}"; do printf ' %-3s %-11s %-44s %s\n' "$((i + 1))" "${lb[$i]}" "${ws[$i]}" "$(eth "${ws[$i]}")"; done
   while true; do
@@ -128,7 +128,6 @@ prepare() {
   esac
   TARGET[$k]="$t"; VICTIM[$k]="$w"; KIND[$k]=vulneravel
   echo "  Vitima pronta: contrato $t com $x ETH de $w (saldo da wallet agora: $(eth "$w"))"
-  mine
 }
 
 # Marca o evento no painel (./lab/dashboard.sh), se estiver rodando. Falha em silencio.
@@ -215,7 +214,6 @@ fix() {
   esac
   TARGET[$k]="$new"; KIND[$k]=corrigido
   echo "  Alvo atual agora: $new (corrigido). Ataque de novo (opcao 2) para ver falhar."
-  mine
 }
 
 # --- Menus ---------------------------------------------------------------------
@@ -231,7 +229,7 @@ submenu() { # <chave> <titulo> <funcao-de-ataque>
     case "$opt" in
       1)
         if [ "$k" = flash ]; then echo "  Sem wallet vitima aqui: o alvo e o pool do protocolo."; else prepare "$k"; fi ;;
-      2) "$3"; mine ;;
+      2) "$3" ;;
       3) fix "$k" ;;
       4) return 0 ;;
       *) echo "Opcao invalida." ;;
@@ -239,23 +237,24 @@ submenu() { # <chave> <titulo> <funcao-de-ataque>
   done
 }
 
-restore() {
-  local before now; before="$(cast block-number --rpc-url "$RPC_URL")"
-  if [ "$(cast rpc evm_revert "$SNAP" --rpc-url "$RPC_URL")" = true ]; then
-    snapshot
-    # o revert faz a altura voltar; o MetaMask ignora blocos menores que o ultimo visto
-    now="$(cast block-number --rpc-url "$RPC_URL")"
-    cast rpc anvil_mine "$((before - now + 2))" --rpc-url "$RPC_URL" >/dev/null
-    init_targets
-    echo "  Estado restaurado (alvos voltam aos contratos do lab.sh). Se o MetaMask reclamar de nonce: Configuracoes > Avancado > Limpar dados da aba de atividade."
-  else
-    echo "  Nao consegui restaurar (a Anvil foi reiniciada?). Reinicie o demo.sh."
-  fi
+# Nao ha evm_revert numa rede de verdade. "Restaurar" reimplanta Deploy + DeployProtocol (enderecos novos,
+# lidos de novo do broadcast); fundos ja perdidos continuam perdidos, como numa chain de verdade.
+redeploy() {
+  local log a b; log="$(mktemp)"
+  forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$OWNER_KEY" --broadcast >"$log" 2>&1 || { tail -5 "$log"; return 1; }
+  a="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"; b="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"
+  TOKEN_A="$a" TOKEN_B="$b" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$OWNER_KEY" --broadcast >"$log" 2>&1 || { tail -5 "$log"; return 1; }
+  rm -f "$log"
 }
 
-snapshot # estado limpo, logo apos o deploy: "Restaurar" volta para ele
+restore() {
+  echo "  Reimplantando os contratos do laboratorio..."
+  redeploy || { echo "  Falhou o novo deploy."; return 0; }
+  init_targets; echo "  Contratos novos no ar (alvos voltam ao estado inicial)."
+}
+
 init_targets
-echo "Demonstracoes prontas (Anvil em $RPC_URL). Atacante = Anvil #1 ($ATTACKER)."
+echo "Demonstracoes prontas (rede multi-node em $RPC_URL). Atacante = Conta #1 ($ATTACKER)."
 while true; do
   cat <<'EOF'
 
@@ -264,7 +263,7 @@ while true; do
  2) tx.origin / phishing   (carteira esvaziada pela vitima)
  3) Sem controle de acesso (tesouraria esvaziada por qualquer um)
  4) Flash loan + oraculo   (pool de emprestimo drenado)
- 5) Restaurar estado inicial (repetir as demos)
+ 5) Restaurar estado inicial (reimplanta os contratos)
  6) Sair
 ---------------------------------------
 EOF

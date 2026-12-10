@@ -1,33 +1,25 @@
 #!/usr/bin/env bash
-# Script unico do laboratorio: sobe a Anvil, expoe o RPC (tunel), mostra os
-# dados da rede para o MetaMask, pede o endereco da wallet e faz o deploy +
-# financiamento (50 ETH + 10k LTA + 10k LTB).
+# Script unico do laboratorio: usa a rede multi-node (Kurtosis, ./lab/chain-up.sh),
+# expoe o RPC (tunel opcional), mostra os dados da rede para o MetaMask, pede o endereco
+# da wallet e faz o deploy + financiamento (50 ETH + 10k LTA + 10k LTB).
 #
-# Uso: ./lab/lab.sh
-# Ctrl+C encerra tudo (Anvil e tunel).
+# Uso: ./lab/chain-up.sh   (uma vez)   e depois   ./lab/lab.sh
+# Ctrl+C encerra o menu e o tunel (a rede continua; ./lab/chain-down.sh a derruba).
 #
-# Variaveis opcionais: HOST (padrao 127.0.0.1; use 0.0.0.0 para acessar pelo IP
-# da LAN), PORT (8545), CHAIN_ID (31337), NO_TUNNEL=1 (nao abrir tunel),
-# ANVIL_ACCOUNTS (numero de contas da Anvil, padrao 20), BLOCK_TIME (segundos
-# entre blocos; sem isso a Anvil minera a cada transacao).
+# Variavel opcional: NO_TUNNEL=1 (nao abrir tunel). As txs sao assinadas com as chaves
+# publicas das contas do laboratorio; sua wallet do MetaMask so recebe saldo.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 export PATH="$PATH:$HOME/.foundry/bin"
 export LC_NUMERIC=C  # printf com ponto decimal, como o cast imprime (locale pt_BR usa virgula)
+source "$(dirname "$0")/chain-lib.sh"  # RPC_URL, CHAIN_ID, MNEMONIC, list_accounts, key_of
 
-HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8545}"
-CHAIN_ID="${CHAIN_ID:-31337}"
-ANVIL_ACCOUNTS="${ANVIL_ACCOUNTS:-20}"
-# Mnemonica padrao da Anvil/Foundry: PUBLICA, so serve para esta chain local.
-MNEMONIC="test test test test test test test test test test test junk"
-RPC_URL="http://127.0.0.1:$PORT"
-# Conta #0 padrao da Anvil -- publica, so serve para a chain local.
+# Conta #0 do laboratorio -- publica, so serve para a chain local.
 DEPLOYER_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 LOG_DIR="$(mktemp -d)"
 
-for bin in anvil forge cast; do
+for bin in forge cast; do
   command -v "$bin" >/dev/null || { echo "[erro] '$bin' nao encontrado. Instale o Foundry: https://getfoundry.sh"; exit 1; }
 done
 if [ -z "$(ls -A lib 2>/dev/null)" ]; then
@@ -36,40 +28,17 @@ if [ -z "$(ls -A lib 2>/dev/null)" ]; then
   echo "  forge install OpenZeppelin/openzeppelin-contracts --no-git"
   exit 1
 fi
-if cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1; then
-  echo "[erro] ja existe um RPC respondendo em $RPC_URL (outra Anvil aberta?). Encerre-a e rode de novo."
-  exit 1
-fi
-
-# O MetaMask ignora blocos de numero MENOR que o ultimo que ele viu. Uma Anvil
-# reiniciada volta ao bloco 0 e o saldo no MetaMask "congela". Por isso a altura
-# e guardada ao sair e, na proxima subida, minera-se ate passar dela.
-HEIGHT_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab/last_block"
-save_height() {
-  local h
-  h="$(cast block-number --rpc-url "$RPC_URL" 2>/dev/null)" || return 0
-  mkdir -p "$(dirname "$HEIGHT_FILE")" && echo "$h" >"$HEIGHT_FILE"
-}
-
 PIDS=()
 cleanup() {
-  save_height
   echo; echo "Encerrando..."
   for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
   rm -rf "$LOG_DIR"
 }
 trap cleanup EXIT INT TERM
 
-# 1) Anvil ------------------------------------------------------------------
-echo "==> Subindo a Anvil em $HOST:$PORT (chain id $CHAIN_ID)..."
-anvil --host "$HOST" --port "$PORT" --chain-id "$CHAIN_ID" --accounts "$ANVIL_ACCOUNTS" --mnemonic "$MNEMONIC" \
-  ${BLOCK_TIME:+--block-time "$BLOCK_TIME"} >"$LOG_DIR/anvil.log" 2>&1 &
-PIDS+=($!)
-for _ in $(seq 1 30); do
-  cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 && break
-  sleep 0.5
-done
-cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 || { echo "[erro] Anvil nao subiu:"; cat "$LOG_DIR/anvil.log"; exit 1; }
+# 1) Rede multi-node -------------------------------------------------------
+cast chain-id --rpc-url "$RPC_URL" >/dev/null 2>&1 || { echo "[erro] a rede nao responde em $RPC_URL. Rode ./lab/chain-up.sh"; exit 1; }
+echo "==> Usando a rede multi-node em $RPC_URL (chain id $CHAIN_ID, bloco $(cast block-number --rpc-url "$RPC_URL"))"
 
 # 2) Tunel (opcional) -------------------------------------------------------
 PUBLIC_URL=""
@@ -122,8 +91,8 @@ while true; do
 done
 export WALLET_ADDRESS
 # O demo.sh (outro terminal) le este arquivo para oferecer sua wallet como vitima.
-mkdir -p "$(dirname "$HEIGHT_FILE")"
-if [ -n "$WALLET_ADDRESS" ]; then echo "$WALLET_ADDRESS" >"$(dirname "$HEIGHT_FILE")/wallet"; else rm -f "$(dirname "$HEIGHT_FILE")/wallet"; fi
+mkdir -p "$CACHE_DIR"
+if [ -n "$WALLET_ADDRESS" ]; then echo "$WALLET_ADDRESS" >"$CACHE_DIR/wallet"; else rm -f "$CACHE_DIR/wallet"; fi
 
 # 5) Deploy + financiamento -------------------------------------------------
 echo
@@ -149,26 +118,18 @@ if [ -n "$WALLET_ADDRESS" ]; then
 fi
 echo "Enderecos completos: broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
 echo "Mais saldo ao vivo: ./lab/fund-wallet.sh <endereco> <ETH>"
-last="$(cat "$HEIGHT_FILE" 2>/dev/null || echo 0)"; now="$(cast block-number --rpc-url "$RPC_URL")"
-if [ "$last" -ge "$now" ]; then
-  cast rpc anvil_mine "$((last - now + 20))" --rpc-url "$RPC_URL" >/dev/null
-  echo "Altura ajustada para o bloco $(cast block-number --rpc-url "$RPC_URL") (a sessao anterior terminou no $last): assim o MetaMask nao ignora o saldo."
-fi
-save_height
 echo
 # 6) Menu interativo --------------------------------------------------------
-# Qualquer wallet da lista pode ser origem de transacao (sem chave privada):
-# a Anvil "personifica" a conta (anvil_autoImpersonateAccount).
-cast rpc anvil_autoImpersonateAccount true --rpc-url "$RPC_URL" >/dev/null
+# Origem de transacao: so contas com chave conhecida (as do laboratorio) assinam daqui.
 DEPLOYER="$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")"
 
 WALLETS=(); LABELS=()
 if [ -n "$WALLET_ADDRESS" ]; then WALLETS+=("$WALLET_ADDRESS"); LABELS+=("sua wallet"); fi
 n=0
 while read -r a; do
-  if [ "${a,,}" != "${WALLET_ADDRESS,,}" ]; then WALLETS+=("$a"); LABELS+=("Anvil #$n"); fi
+  if [ "${a,,}" != "${WALLET_ADDRESS,,}" ]; then WALLETS+=("$a"); LABELS+=("Conta #$n"); fi
   n=$((n + 1))
-done < <(cast rpc eth_accounts --rpc-url "$RPC_URL" | grep -o '0x[0-9a-fA-F]\{40\}')
+done < <(list_accounts)
 
 tok_bal() { cast format-units "$(cast call "$1" 'balanceOf(address)(uint256)' "$2" --rpc-url "$RPC_URL" | awk '{print $1}')" 18; }
 
@@ -213,9 +174,10 @@ ask_amount() {
 }
 # Executa a transacao e mostra o erro (ex.: saldo insuficiente) sem derrubar o menu.
 tx() { # $1 = from, resto = args do cast send
-  local from="$1" out; shift
-  if out="$(cast send --unlocked --from "$from" "$@" --rpc-url "$RPC_URL" 2>&1)"; then echo "  OK."
-  elif [[ "${out,,}" == *erc20insufficientbalance* || "${out,,}" == *insufficient\ funds* ]]; then echo "  FALHOU: saldo insuficiente na wallet de origem."
+  local from="$1" out key; shift
+  key="$(key_of "$from")" || { echo "  FALHOU: sem chave para $from (so as contas do laboratorio assinam daqui; importe a chave no MetaMask para usar sua wallet la)."; return 0; }
+  out="$(cast send --private-key "$key" "$@" --rpc-url "$RPC_URL" 2>&1)" && { echo "  OK."; return 0; }
+  if [[ "${out,,}" == *erc20insufficientbalance* || "${out,,}" == *insufficient\ funds* ]]; then echo "  FALHOU: saldo insuficiente na wallet de origem."
   else echo "  FALHOU:"; echo "$out" | tail -3; fi
 }
 
@@ -228,8 +190,8 @@ while true; do
  2) Criar moeda (mint de ETH ou tokens) para uma wallet
  3) Transferir entre wallets
  4) Queimar tokens
- 5) Forcar atualizacao do saldo no MetaMask (minera um bloco)
- 6) Mostrar chaves das contas da Anvil (para importar no MetaMask)
+ 5) Status da rede (bloco, slot, finalizacao)
+ 6) Mostrar chaves das contas do laboratorio (para importar no MetaMask)
  7) Sair (encerra o laboratorio)
 ------------------------------
 EOF
@@ -255,20 +217,20 @@ EOF
       ask_asset 0 && ask_wallet "Queimar da wallet" && ask_amount || break
       tx "$ASK_WALLET" "$ASK_TOKEN" 'burn(uint256)' "$(cast to-wei "$ASK_AMOUNT")" ;;
     5)
-      # O MetaMask so reconsulta o saldo quando ve um bloco novo.
-      cast rpc anvil_mine 2 --rpc-url "$RPC_URL" >/dev/null; save_height
-      echo "  Bloco $(cast block-number --rpc-url "$RPC_URL") minerado. Reabra o popup do MetaMask se o saldo nao mudar em alguns segundos."
-      echo "  Ainda parado? Troque de rede no MetaMask e volte (ou Ajustes > Avancado > Limpar dados da aba de atividade)." ;;
+      echo "  bloco $(cast block-number --rpc-url "$RPC_URL") | chain id $CHAIN_ID | os blocos saem sozinhos a cada slot (nao ha o que forcar)"
+      curl -s -m 3 "$BEACON_URL/eth/v1/beacon/headers/head" | jq -r '"  slot \(.data.header.message.slot) | proponente: validador #\(.data.header.message.proposer_index)"' 2>/dev/null || true
+      curl -s -m 3 "$BEACON_URL/eth/v1/beacon/states/head/finality_checkpoints" | jq -r '"  epoca justificada \(.data.current_justified.epoch) | finalizada \(.data.finalized.epoch)"' 2>/dev/null || true
+      [ -z "${DORA_URL:-}" ] || echo "  explorador (validadores, slots): $DORA_URL" ;;
     6)
       # Chaves derivadas agora da mnemonica publica; nada fica gravado em arquivo.
-      read -r -p "Conta (0-$((ANVIL_ACCOUNTS - 1)); Enter = de 0 a 9): " n || break
-      if [ -z "$n" ]; then first=0; last=$((ANVIL_ACCOUNTS < 10 ? ANVIL_ACCOUNTS - 1 : 9))
-      elif [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -lt "$ANVIL_ACCOUNTS" ]; then first="$n"; last="$n"
+      read -r -p "Conta (0-$((N_ACCOUNTS - 1)); Enter = de 0 a 9): " n || break
+      if [ -z "$n" ]; then first=0; last=$((N_ACCOUNTS < 10 ? N_ACCOUNTS - 1 : 9))
+      elif [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -lt "$N_ACCOUNTS" ]; then first="$n"; last="$n"
       else echo "  Conta invalida."; continue; fi
       echo "  ATENCAO: chaves PUBLICAS (todo mundo as conhece). Use so nesta chain local; nunca em rede real."
       echo "  Mnemonica: $MNEMONIC"
       for i in $(seq "$first" "$last"); do
-        printf '  Anvil #%-2s %s  %s\n' "$i" "$(cast wallet address --mnemonic "$MNEMONIC" --mnemonic-index "$i")" \
+        printf '  Conta #%-2s %s  %s\n' "$i" "$(cast wallet address --mnemonic "$MNEMONIC" --mnemonic-index "$i")" \
           "$(cast wallet private-key --mnemonic "$MNEMONIC" --mnemonic-index "$i")"
       done
       echo "  MetaMask: icone da conta > Adicionar conta > Importar conta > cole a chave privada"

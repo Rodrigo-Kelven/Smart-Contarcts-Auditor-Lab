@@ -3,7 +3,7 @@
 # vulneravel e depois contra a protegida, e mostra o estrago em numeros.
 #
 # Tudo acontece em simulacao em memoria (forge script, sem enviar transacoes):
-# nao toca na Anvil nem em nenhuma rede. Contratos deste repositorio apenas.
+# nao toca em nenhuma rede. Contratos deste repositorio apenas.
 #
 # Uso: ./lab/campaign.sh
 # Variaveis: SCALES ("1 10 100": multiplicam o TVL), ETH_USD (3000) e

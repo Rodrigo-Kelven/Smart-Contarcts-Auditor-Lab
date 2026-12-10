@@ -1,14 +1,14 @@
 # Laboratório de Segurança Blockchain / Smart Contracts / DeFi
 
 Ambiente local, auto-contido, para uma palestra sobre auditoria de segurança
-em blockchain, smart contracts e protocolos DeFi. Roda uma chain EVM local
-(Anvil), com contratos **vulneráveis** pareados com suas versões
+em blockchain, smart contracts e protocolos DeFi. Roda uma rede Ethereum local
+de verdade (PoS, vários nós, validadores e mempool, via Kurtosis), com contratos **vulneráveis** pareados com suas versões
 **corrigidas**, exploits em Foundry que provam o ataque e provam a correção,
 e um passo a passo para conectar a wallet real do seu celular (com saldo
-fake) à chain local.
+fake) à rede local.
 
-⚠️ **Tudo aqui roda numa chain isolada (chain id 31337), sem valor real.** As
-chaves privadas usadas (contas padrão da Anvil) são públicas e conhecidas —
+⚠️ **Tudo aqui roda numa rede isolada (chain id 3151908), sem valor real.** As
+chaves privadas usadas (contas da mnemônica padrão do Foundry) são públicas e conhecidas —
 nunca as use em uma rede real, e nunca importe uma chave real nesta chain.
 
 ## Início rápido
@@ -16,11 +16,12 @@ nunca as use em uma rede real, e nunca importe uma chave real nesta chain.
 ```bash
 forge install foundry-rs/forge-std --no-git                 # 1) dependências (uma vez)
 forge install OpenZeppelin/openzeppelin-contracts --no-git
-./lab/lab.sh                                                # 2) terminal 1: chain, deploy, menu
-./lab/demo.sh                                               # 3) terminal 2: demonstrações dos ataques
+./lab/chain-up.sh                                           # 2) sobe a rede (Docker + Kurtosis, ~3 min)
+./lab/lab.sh                                                # 3) terminal 1: deploy, menu
+./lab/demo.sh                                               # 4) terminal 2: demonstrações dos ataques
 ```
 
-Só os testes, sem subir chain: `forge test --no-match-path "test/fork/*" -vvvv`.
+Só os testes, sem subir a rede: `forge test --no-match-path "test/fork/*" -vvvv`.
 
 ## Documentação
 
@@ -28,7 +29,8 @@ Só os testes, sem subir chain: `forge test --no-match-path "test/fork/*" -vvvv`
 |---|---|
 | [docs/COMO-OS-ATAQUES-FUNCIONAM.md](docs/COMO-OS-ATAQUES-FUNCIONAM.md) | Guia didático: analogias, passo a passo de cada ataque, casos reais e outros exemplos |
 | [docs/CATALOGO-DE-ATAQUES.md](docs/CATALOGO-DE-ATAQUES.md) | Ataques possíveis em Smart Contracts, Protocolos DeFi e na blockchain, com defesas e status no lab |
-| [docs/PLANO.md](docs/PLANO.md) | Roadmap: protocolo swap/empréstimo, bots, carteiras Anvil, campanha antes/depois |
+| [docs/REDE-REAL.md](docs/REDE-REAL.md) | Rodar tudo numa rede Ethereum multi-node (PoS) com Kurtosis: validadores reais, mempool e sanduíche de verdade |
+| [docs/PLANO.md](docs/PLANO.md) | Roadmap: protocolo swap/empréstimo, bots, carteiras do laboratório, campanha antes/depois |
 | [SECURITY.md](SECURITY.md) | Escopo e regras do repositório |
 
 ## Sumário
@@ -51,7 +53,8 @@ Só os testes, sem subir chain: `forge test --no-match-path "test/fork/*" -vvvv`
 ## Arquitetura
 
 ```
-Anvil (chain EVM local, porta 8545)
+Kurtosis (rede Ethereum local: 3 nós EL + 3 CL, 384 validadores, PoS)
+  │   RPC http://127.0.0.1:32003 · Beacon :33001 · Dora (explorador) :36000
   │
   ├─ Deploy.s.sol  ──────────────▶  contratos vulneráveis + corrigidos + mocks
   │                                 (deployados via forge script)
@@ -61,10 +64,14 @@ Anvil (chain EVM local, porta 8545)
   │                                       ▼
   │                              MetaMask Mobile (wallet real do celular,
   │                              adicionada como rede custom, saldo
-  │                              "fake" via anvil_setBalance / mint)
+  │                              "fake" via deploy / mint)
   │
   ├─ lab/demo.sh (outro terminal) ▶  preparar vítima → atacar → corrigir,
   │                                  com a wallet que você escolher
+  │
+  ├─ lab/mev.sh · lab/bots.sh · lab/dashboard.sh
+  │                               ▶  sanduíche real no mempool, atividade
+  │                                  aleatória e painel com consenso real
   │
   └─ forge test (Foundry)  ──────▶  testes de exploit: provam o ataque no
                                      contrato vulnerável e provam que o
@@ -73,7 +80,8 @@ Anvil (chain EVM local, porta 8545)
 
 ## Pré-requisitos
 
-- [Foundry](https://getfoundry.sh/) (`forge`, `anvil`, `cast`) — já usado para montar este repo.
+- [Foundry](https://getfoundry.sh/) (`forge`, `cast`) — já usado para montar este repo.
+- Docker e o [Kurtosis CLI](https://docs.kurtosis.com/install) (basta o binário no `PATH`) para a rede local.
 - Um celular com MetaMask Mobile (ou Rainbow / Trust Wallet) instalado.
 - `ngrok` ou `cloudflared` (para expor o RPC local à internet), **ou**
   celular e notebook na mesma rede Wi-Fi.
@@ -81,16 +89,20 @@ Anvil (chain EVM local, porta 8545)
 - (Opcional, só para a seção 5) uma URL de RPC de arquivo de mainnet
   (Alchemy/Infura/QuickNode — o tier gratuito já serve).
 
-## 1. Subir o laboratório (um único comando)
+## 1. Subir o laboratório
 
 ```bash
-./lab/lab.sh
+./lab/chain-up.sh     # 1x: sobe a rede (~3 min na primeira vez) e grava RPC/Beacon/chain id
+./lab/lab.sh          # deploy + menu
 ```
 
-Esse script faz tudo em sequência e deixa o laboratório no ar até você dar
-`Ctrl+C`:
+O `chain-up.sh` sobe a rede definida em [lab/network.yaml](lab/network.yaml) (portas fixas,
+blocos a cada 3 s, 20 contas públicas com 1 milhão de ETH) e imprime o RPC, a Beacon API e o
+Dora. Detalhes, diferenças em relação a um dev node e limitações: [docs/REDE-REAL.md](docs/REDE-REAL.md).
 
-1. Sobe a Anvil em `http://127.0.0.1:8545`, chain id `31337`.
+O `lab.sh` faz em sequência e deixa o menu no ar até você dar `Ctrl+C`:
+
+1. Confere que a rede responde (`http://127.0.0.1:32003`, chain id `3151908`).
 2. Abre um túnel HTTPS (`cloudflared` ou `ngrok`, se instalado) para o celular.
 3. Mostra os dados para cadastrar a rede no MetaMask (nome, URL RPC, chain id,
    símbolo).
@@ -98,14 +110,14 @@ Esse script faz tudo em sequência e deixa o laboratório no ar até você dar
 5. Faz o deploy de todos os contratos (vulneráveis + corrigidos + mocks) e
    financia a wallet com 50 ETH + 10.000 de cada token mock (LTA/LTB).
 
-Opções: `NO_TUNNEL=1` (sem túnel), `HOST=0.0.0.0` (aceitar conexões pelo IP da
-LAN), `PORT=` e `CHAIN_ID=`. Os endereços dos contratos ficam em
-`broadcast/Deploy.s.sol/31337/run-latest.json`.
+Opção: `NO_TUNNEL=1` (sem túnel). Os endereços dos contratos ficam em
+`broadcast/Deploy.s.sol/3151908/run-latest.json`. Para derrubar a rede:
+`./lab/chain-down.sh`.
 
 ### Menu interativo
 
 Depois do deploy o script mostra a lista de wallets (a sua é a número 1, as
-contas da Anvil vêm em seguida) e abre um menu:
+contas do laboratório vêm em seguida) e abre um menu:
 
 | Opção | O que faz |
 |---|---|
@@ -113,13 +125,14 @@ contas da Anvil vêm em seguida) e abre um menu:
 | 2 | Cria moeda: escolha ETH, LTA ou LTB, o número da wallet e a quantidade |
 | 3 | Transfere entre wallets: escolha a moeda, o número de origem, o de destino e a quantidade |
 | 4 | Queima tokens (LTA/LTB) de uma wallet |
-| 5 | Força a atualização do saldo no MetaMask (minera blocos) |
-| 6 | Mostra mnemônica e chaves das contas da Anvil, para importar no MetaMask |
-| 7 | Sai e encerra a Anvil e o túnel |
+| 5 | Status da rede: bloco, slot, proponente e finalização |
+| 6 | Mostra mnemônica e chaves das contas do laboratório, para importar no MetaMask |
+| 7 | Sai e encerra o menu e o túnel (a rede continua no ar) |
 
-Qualquer wallet da lista pode ser origem de uma transação, inclusive a do
-MetaMask, sem chave privada: a Anvil personifica as contas
-(`anvil_autoImpersonateAccount`). Isso só existe nesta chain local.
+As transações são assinadas com as chaves das contas do laboratório (derivadas na
+hora da mnemônica pública do Foundry). A **sua** wallet do MetaMask recebe saldo, mas
+não assina pelo terminal: para movimentá-la, faça a transação no próprio MetaMask ou
+importe uma chave do laboratório nele (opção 6).
 
 Para dar mais ETH depois, sem reimplantar nada:
 
@@ -132,21 +145,20 @@ Para dar mais ETH depois, sem reimplantar nada:
 1. No MetaMask (navegador ou celular): **Adicionar rede → manualmente**, com os
    dados que o `lab.sh` imprimiu:
    - Nome da rede: `Lab Local`
-   - URL do RPC: `http://127.0.0.1:8545` no notebook, ou a URL do túnel no celular
-   - Chain ID: `31337`
+   - URL do RPC: `http://127.0.0.1:32003` no notebook, ou a URL do túnel no celular
+   - Chain ID: `3151908`
    - Símbolo da moeda: `ETH`
 2. Troque para essa rede. O saldo de 50 ETH deve aparecer.
 3. Para ver os tokens mock (LTA/LTB): **Importar token** → cole o endereço
    do `TokenA`/`TokenB` impresso no deploy.
 
-Alternativa sem túnel: celular e notebook na mesma Wi-Fi → rode com
-`HOST=0.0.0.0 NO_TUNNEL=1 ./lab/lab.sh` e use o IP do notebook
-(`ip addr`), ex. `http://192.168.0.42:8545`.
+Para o celular, use o túnel (`cloudflared`/`ngrok`): as portas da rede ficam publicadas no
+notebook, então não há acesso direto pela LAN.
 
-### Usar também as contas da Anvil no MetaMask
+### Usar também as contas do laboratório no MetaMask
 
-Além da sua wallet, dá para operar **qualquer conta da Anvil** pelo próprio
-MetaMask (assinando de verdade, não só pela personificação do script):
+Além da sua wallet, dá para operar **qualquer conta do laboratório** pelo próprio
+MetaMask:
 
 1. No menu do `lab.sh`, escolha a opção **6** e informe o número da conta
    (ou Enter para as de 0 a 9). O script mostra o endereço e a chave privada,
@@ -157,8 +169,7 @@ MetaMask (assinando de verdade, não só pela personificação do script):
 
 São chaves **públicas** (qualquer pessoa as conhece): use só nesta chain local
 e nunca importe essa mnemônica para uma carteira com saldo real. O número de
-contas é configurável: `ANVIL_ACCOUNTS=30 ./lab/lab.sh` (padrão 20; os bots da
-Fase 4 usarão as de número 10 em diante).
+contas é 20 (as financiadas em `lab/network.yaml`); os bots usam as de número 10 em diante.
 
 
 ## 3. Rodar os exploits
@@ -193,16 +204,16 @@ Escolha o ataque (1 a 4) e use o submenu, com três passos **independentes**:
 
 | Passo | O que faz |
 |---|---|
-| 1. Preparar vítima | Você escolhe a **wallet** (a sua do MetaMask, que o `lab.sh` registra, ou uma conta da Anvil) e quantos ETH colocar. Ela implanta e financia um contrato **vulnerável novo**, então o dinheiro em risco é o dela. |
-| 2. Atacar | Ataca o alvo atual (conta #1 da Anvil como atacante) e mostra saldos antes e depois. |
+| 1. Preparar vítima | Você escolhe a **wallet** (uma conta do laboratório, pois só elas assinam pelo terminal) e quantos ETH colocar. Ela implanta e financia um contrato **vulnerável novo**, então o dinheiro em risco é o dela. |
+| 2. Atacar | Ataca o alvo atual (conta #1 como atacante) e mostra saldos antes e depois. |
 | 3. Corrigir | Contratos são imutáveis, então corrigir é **implantar a versão corrigida e migrar os fundos**. O alvo passa a ser o contrato novo; ataque de novo e veja falhar. |
 
 Sem preparar nada, o alvo é o contrato vulnerável do `lab.sh` (dono = conta
 #0). O flash loan não tem wallet vítima: o alvo é o pool do protocolo, e
 "corrigir" troca para o pool com oráculo externo. Se você atacar **antes** de
 corrigir, a migração mostra o "tarde demais": o dinheiro já saiu.
-A opção 5 do menu restaura o estado do início (snapshot da Anvil).
-Ao fim de cada passo o script minera blocos para o MetaMask atualizar.
+A opção 5 do menu reimplanta os contratos do laboratório (não existe `evm_revert` numa rede de
+verdade): endereços novos, e fundos já perdidos continuam perdidos.
 
 Roteiro sugerido (cada passo é um comando do submenu): preparar vítima → atacar
 (saldo cai) → corrigir → atacar de novo (reverte).
@@ -278,7 +289,7 @@ mercado com dívida podre; contra o TWAP reverte.
 ### Chain "viva": bots autônomos (`lab/bots.sh`)
 
 Num **terceiro terminal**, com o `lab.sh` no ar, os bots dão vida à chain:
-cada bot é uma wallet (contas da Anvil a partir da #10) que, de forma aleatória,
+cada bot é uma wallet (contas do laboratório a partir da #10) que, de forma aleatória,
 **transfere ETH e tokens para outros bots, troca na pool, adiciona/remove
 liquidez, fornece e toma emprestado no MiniLend e usa os vaults**, além de manter
 o TWAP atualizado. Assim o TVL e o movimento são realistas para as demos e para
@@ -286,16 +297,27 @@ a campanha de ataques.
 
 ```bash
 ./lab/bots.sh                                  # 10 bots, ~1 ação a cada 2 s cada
-BOTS=15 ANVIL_ACCOUNTS=30 ...                  # mais bots (suba o lab com mais contas)
+BOTS=5 ./lab/bots.sh                           # menos bots (máximo 10: a rede financia 20 contas)
 SEED=42 INTERVAL_MS=500 ./lab/bots.sh          # reproduzível e mais rápido
-BLOCK_TIME=2 ./lab/lab.sh                      # blocos a cada 2 s, como numa chain real
 ```
 
 Variáveis: `BOTS` (10), `INTERVAL_MS` (2000), `SEED`, `QUIET=1` (só o resumo
-periódico), `PORT`/`CHAIN_ID`. A cada 15 s imprime bloco atual, transações ok e
+periódico). A cada 15 s imprime bloco atual, transações ok e
 com falha, ações por tipo, reservas da pool e caixa/empréstimos dos mercados.
-`Ctrl+C` encerra. Se a Anvil reiniciar, os bots esperam e tentam de novo. A
+`Ctrl+C` encerra. Se a rede reiniciar, os bots esperam e tentam de novo. A
 primeira execução instala o `viem` (`npm ci`); precisa de Node.js 20+.
+
+## Sanduíche (MEV) real (`lab/mev.sh`)
+
+Um *searcher* observa o mempool público e faz front-run e back-run numa troca da vítima.
+Compare o roteador vulnerável com o corrigido:
+
+```bash
+./lab/mev.sh                 # vítima no roteador VULNERÁVEL (perde ~30 %, atacante lucra)
+ROUTER=fixed ./lab/mev.sh    # vítima no roteador CORRIGIDO (a troca reverte, atacante perde taxas)
+```
+
+Detalhes e resultados de referência em [docs/REDE-REAL.md](docs/REDE-REAL.md).
 
 ## Painel ao vivo (`lab/dashboard.sh`)
 
@@ -318,9 +340,8 @@ reverts), estado do nó, reservas da pool, caixa/dívida dos mercados, vaults e 
   da tesouraria por quem não a criou, isca `claimReward()` e doação direta a vault.
   São heurísticas para a demonstração, não um IDS de produção.
 - O `./lab/demo.sh` também marca no painel quando um ataque ou uma correção começa.
-- **Validadores são uma SIMULAÇÃO**, rotulada na tela: a Anvil é um nó único, sem
-  consenso. A tela mostra 5 5 validadores fictícios para ilustrar proposta,
-  atestação e finalização; o nó real aparece em "Nó real".
+- **Validadores reais:** o painel lê a Beacon API e mostra slots, épocas, proponente,
+  atestações, validadores ativos e finalização (etiqueta `REAL`).
 - Escuta só em `127.0.0.1`; `DASH_PORT` muda a porta. Na primeira execução instala
   o `viem` (precisa de Node.js 20+).
 
@@ -335,7 +356,7 @@ SCALES="1 50" ETH_USD=2500 ./lab/campaign.sh
 ```
 
 - É uma **simulação em memória** (`forge script`, sem enviar transações): não
-  mexe na Anvil nem em nenhuma rede, e funciona mesmo com o lab desligado.
+  mexe em nenhuma rede, e funciona mesmo com o lab desligado.
 - `SCALES` multiplica o TVL e o capital do atacante; mostra como o mesmo bug
   rende mais com mais dinheiro exposto.
 - Os valores em USD são **nocionais** (`ETH_USD`, `TKN_USD`): dão escala, não
@@ -412,29 +433,26 @@ Para rodar localmente o mesmo que a CI: `forge fmt --check && forge build && for
 
 ## Troubleshooting
 
+- **"rede nao encontrada" / "a rede nao responde"**: rode `./lab/chain-up.sh` (e confira que o Docker
+  está ativo). Depois de derrubar e subir a rede, a cadeia recomeça no bloco 0 e o MetaMask pode
+  pedir *Limpar dados da aba de atividade*. Mais em [docs/REDE-REAL.md](docs/REDE-REAL.md).
 - **`forge build` falha baixando o compilador Solidity**: em redes
   restritas, `binaries.soliditylang.org` pode estar bloqueado. Baixe um
   binário estático do solc em
   `https://github.com/ethereum/solidity/releases` e aponte `foundry.toml`
   (`solc = "/caminho/para/o/binario"`, no lugar de `solc_version`) para ele — foi assim que este repo
   foi montado.
-- **MetaMask não mostra saldo**: confirme a Chain ID (`31337`), a URL do
-  RPC (`http://127.0.0.1:8545` no notebook) e se a conta ativa é a que você
+- **MetaMask não mostra saldo**: confirme a Chain ID (`3151908`), a URL do
+  RPC (`http://127.0.0.1:32003` no notebook) e se a conta ativa é a que você
   informou ao script. Verifique o saldo real com
-  `cast balance 0xSeuEndereco --ether --rpc-url http://127.0.0.1:8545`.
-- **Saldo certo na chain, mas o MetaMask não atualiza**: o MetaMask só
-  reconsulta o saldo quando vê um bloco novo. Use a opção 5 do menu (ou
-  `cast rpc anvil_mine 2`) e reabra o popup. Se reiniciou a Anvil, a chain
-  voltou ao bloco 0: use Configurações → Avançado → *Limpar dados da aba de
-  atividade*.
-- **O MetaMask sugere o símbolo `GO` para a Chain ID 31337**: é só a lista
-  pública de redes (a GoChain Testnet usou esse número). Mantenha `ETH`.
+  `cast balance 0xSeuEndereco --ether --rpc-url http://127.0.0.1:32003`.
+- **Saldo certo na rede, mas o MetaMask não atualiza**: blocos saem a cada 3 s; se a rede foi
+  derrubada e subida de novo, a cadeia voltou ao bloco 0: use Configurações → Avançado →
+  *Limpar dados da aba de atividade*.
 - **Tokens LTA/LTB não aparecem**: use *Importar token* com os endereços
   `TokenA`/`TokenB` impressos no deploy.
 - **`forge: comando não encontrado`**: instale com `foundryup` e adicione
   `~/.foundry/bin` ao `PATH`.
-- **"já existe um RPC respondendo em 127.0.0.1:8545"**: há outra Anvil aberta.
-  Encerre-a antes de rodar `./lab/lab.sh`.
 - **"Stack too deep" ao compilar o script de deploy**: já resolvido via
   `via_ir = true` no `foundry.toml` — se adicionar mais contratos ao script,
   pode precisar quebrá-lo em múltiplas funções.

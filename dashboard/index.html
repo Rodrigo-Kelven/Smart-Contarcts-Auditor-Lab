@@ -34,16 +34,15 @@
   <span class="stat">tx <b id="s-tx">0</b></span>
   <span class="stat">alertas <b id="s-alerts">0</b></span>
   <span class="stat">tempo médio de bloco <b id="s-bt">-</b></span>
-  <span class="mut">só chain local (Anvil), somente leitura</span>
+  <span class="mut">só chain local, somente leitura</span>
 </header>
 <main>
   <section><h2>Alertas de ataque <span class="mut">heurísticas por padrão de transação</span></h2><div id="alerts" class="list"></div></section>
   <section><h2>Blocos (mineração)</h2><div id="blocks" class="list"></div></section>
   <section class="wide"><h2>Transações</h2><div id="txs" class="list" style="max-height:340px"></div></section>
   <section><h2>Nó real</h2><div id="node"></div></section>
-  <section><h2>Validadores <span class="tag">SIMULAÇÃO</span></h2>
-    <div id="vals"></div>
-    <div class="mut" style="margin-top:6px">A Anvil é um único nó que minera sozinho: não há validadores nem consenso reais. Aqui, 5 validadores fictícios se revezam como proponentes (bloco mod 5), cada um atesta com ~90% de chance (derivada do hash do bloco) e o bloco é “finalizado” com 2/3 dos votos. Serve só para ilustrar a ideia.</div>
+  <section><h2>Validadores <span class="tag">REAL</span></h2>
+    <div id="vals" class="mut">aguardando a Beacon API…</div>
     <div id="fin" style="margin-top:6px"></div></section>
   <section><h2>Protocolo (MiniSwap / MiniLend / vaults)</h2><div id="proto" class="mut">aguardando dados…</div></section>
   <section><h2>Campanha antes/depois <button id="reload">atualizar</button></h2><div id="camp" class="mut">rode ./lab/campaign.sh para gerar o relatório</div></section>
@@ -53,7 +52,6 @@ const $ = (id) => document.getElementById(id);
 const short = (s) => (/^0x[0-9a-f]{40}$/i.test(s) ? s.slice(0, 8) + '…' + s.slice(-4) : s);
 function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const st = { txCount: 0, alerts: 0, times: [] };
-const N_VALS = 5;
 
 function row(parts, cls) { const r = h('div', 'row ' + (cls || '')); parts.forEach(([t, c, g]) => r.append(h('span', (c || '') + (g ? ' grow' : ''), t))); return r; }
 function prepend(el, node, max = 200) { el.prepend(node); while (el.children.length > max) el.lastChild.remove(); }
@@ -75,28 +73,29 @@ function addBlock(b) {
   $('s-head').textContent = b.number;
   const pct = Number(BigInt(b.gasUsed) * 100n / BigInt(b.gasLimit || 1));
   prepend($('blocks'), row([[`#${b.number}`, 'info'], [`${b.txs} tx`], [`gás ${pct}%`, 'mut'], [b.hash.slice(0, 14) + '…', 'mut', true]]), 100);
-  drawValidators(b);
 }
-// ---- validadores simulados (deterministicos a partir do hash do bloco)
-function drawValidators(b) {
+// ---- consenso REAL (Beacon API da rede multi-node)
+function drawBeacon(b) {
+  if (!b) return;
   const box = $('vals'); box.replaceChildren();
-  let votes = 0;
-  for (let i = 0; i < N_VALS; i++) {
-    const byte = parseInt(b.hash.slice(2 + i * 2, 4 + i * 2), 16);
-    const on = byte >= 26; // ~90% atestam
-    if (on) votes++;
-    const v = h('div', 'val' + (b.number % N_VALS === i ? ' prop' : '') + (on ? '' : ' off'));
-    v.append(h('div', null, 'V' + (i + 1)), h('div', 'mut', b.number % N_VALS === i ? 'propõe' : on ? 'atesta' : 'offline'));
-    box.append(v);
-  }
-  $('fin').textContent = `Bloco ${b.number}: ${votes}/${N_VALS} votos → ${votes * 3 >= N_VALS * 2 ? 'finalizado (simulado)' : 'sem quórum (simulado)'}`;
+  const kv = (k, v) => { const r = h('div', 'row'); r.append(h('span', 'mut grow', k), h('span', null, String(v ?? '-'))); box.append(r); };
+  kv('slot / época', `${b.slot} / ${b.epoch}  (${b.slotsPerEpoch} slots por época)`);
+  kv('proponente do slot', `validador #${b.proposer}`);
+  kv('atestações no bloco', b.attestations);
+  kv('validadores ativos', `${b.validators.active} de ${b.validators.total}`);
+  kv('época justificada / finalizada', `${b.justified} / ${b.finalized}`);
+  kv('peers do nó de consenso', b.peers);
+  kv('cliente', b.client);
+  kv('sincronizando', b.syncing ? 'sim' : 'não');
+  $('fin').textContent = b.epoch - b.finalized <= 4 ? `Finalização: época ${b.finalized} (cabeça na época ${b.epoch}, atraso ${b.epoch - b.finalized})` : 'ATENÇÃO: sem finalização (menos de 2/3 dos validadores atestando)';
 }
 function drawState(s) {
   if (!s) return;
   const n = $('node'); n.replaceChildren();
   const kv = (k, v) => { const r = h('div', 'row'); r.append(h('span', 'mut grow', k), h('span', null, String(v ?? '-'))); n.append(r); };
   kv('cliente', s.node.client); kv('chain id', s.node.chainId); kv('RPC', s.node.rpc); kv('peers (rede)', s.node.peers);
-  kv('gas price (wei)', s.node.gasPrice); kv('tx pendentes', s.node.pending); kv('consenso', 'nenhum (nó único, automine)');
+  kv('gas price (wei)', s.node.gasPrice); kv('tx pendentes', s.node.pending); kv('consenso', s.beacon ? 'PoS (LMD-GHOST + Casper FFG)' : 'Beacon API indisponível');
+  drawBeacon(s.beacon);
   const p = $('proto'); p.replaceChildren();
   if (!s.protocol) { p.textContent = 'protocolo não encontrado (suba o ./lab/lab.sh)'; return; }
   const t = h('table'); const add = (a, b, c) => { const r = h('tr'); [a, b, c].forEach((x) => r.append(h('td', null, x ?? ''))); t.append(r); };

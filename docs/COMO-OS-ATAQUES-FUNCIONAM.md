@@ -2,8 +2,8 @@
 
 Este guia explica, sem pressupor experiência em segurança, **por que** cada
 vulnerabilidade do laboratório existe, **como** o ataque acontece passo a passo
-e **como** a correção o impede. Todos os exemplos rodam só na chain local
-(Anvil), com contratos deste repositório.
+e **como** a correção o impede. Todos os exemplos rodam só na rede local
+(Kurtosis), com contratos deste repositório.
 
 > Valores de hacks reais citados aqui são **aproximados**; confira o
 > post-mortem de cada caso antes de usá-los em uma apresentação.

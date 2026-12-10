@@ -49,9 +49,10 @@ Valores de casos reais são aproximados; confira a fonte.
 
 ## 3. A própria blockchain (consenso, rede, infraestrutura, carteiras)
 
-Esta camada não se testa de forma realista numa Anvil de nó único (que não tem
-consenso entre pares). Por isso fica no catálogo como **conceitual**, para
-orientar modelos de ameaça e auditorias de infraestrutura.
+O laboratório roda numa rede multi-node (validadores, atestações e finalização reais,
+veja `docs/REDE-REAL.md`), mas ataques a **consenso, rede e infraestrutura** (51 %, eclipse,
+BGP) não são reproduzidos aqui. Ficam no catálogo como **conceituais**, para orientar
+modelos de ameaça e auditorias de infraestrutura.
 
 | Ameaça | Como funciona (1 linha) | Defesa | Status |
 |---|---|---|---|
