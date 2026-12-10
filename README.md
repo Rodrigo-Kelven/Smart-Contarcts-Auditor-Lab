@@ -30,6 +30,7 @@ Só os testes, sem subir a rede: `forge test --no-match-path "test/fork/*" -vvvv
 | [docs/COMO-OS-ATAQUES-FUNCIONAM.md](docs/COMO-OS-ATAQUES-FUNCIONAM.md) | Guia didático: analogias, passo a passo de cada ataque, casos reais e outros exemplos |
 | [docs/CATALOGO-DE-ATAQUES.md](docs/CATALOGO-DE-ATAQUES.md) | Ataques possíveis em Smart Contracts, Protocolos DeFi e na blockchain, com defesas e status no lab |
 | [docs/REDE-REAL.md](docs/REDE-REAL.md) | Rodar tudo numa rede Ethereum multi-node (PoS) com Kurtosis: validadores reais, mempool e sanduíche de verdade |
+| [docs/KURTOSIS.md](docs/KURTOSIS.md) | Guia aprofundado do Kurtosis: arquitetura, cada contêiner (EL, CL, validadores, Dora), portas, diagramas e solução de problemas |
 | [docs/PLANO.md](docs/PLANO.md) | Roadmap: protocolo swap/empréstimo, bots, carteiras do laboratório, campanha antes/depois |
 | [SECURITY.md](SECURITY.md) | Escopo e regras do repositório |
 
