@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Delivery Lab (fictício)</title>
+<h1>Delivery Lab</h1>
+<p><em>Loja fictícia e didática. Dados falsos, chain local.</em></p>
+<form action="/search" method="get"><input name="q" placeholder="buscar prato" aria-label="buscar"> <button>Buscar</button></form>
+<h2>Cardápio</h2>
+<div id="menu"></div>
+<h2>Carrinho</h2>
+<ul id="cart"></ul>
+<p>Total: <span id="cart-total">0</span> LTA <button id="checkout">Finalizar pedido</button></p>
+<section id="payment" hidden>
+  <h2>Pagamento</h2>
+  <p>Pedido <b id="order-id"></b>: pague <b id="amount"></b> LTA para <code id="pay-to"></code></p>
+  <p>Token LTA: <code id="token"></code></p>
+  <input id="txhash" placeholder="txHash da transferência" size="70" aria-label="txHash">
+  <button id="pay">Confirmar pagamento</button>
+  <p id="status" role="status"></p>
+</section>
+<script src="/app.js"></script>

@@ -58,3 +58,9 @@ CLAUDE.local.md
 Thumbs.db
 *.swp
 *.log
+
+# Loja didatica: so o relatorio antes/depois e versionado
+!shop/reports/
+shop/reports/*.json
+shop/test-results/
+shop/playwright-report/

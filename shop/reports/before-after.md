@@ -1,0 +1,15 @@
+# Loja didatica: antes e depois
+
+Gerado em 2026-12-11T05:28:06.703Z (loja ficticia em 127.0.0.1).
+
+| Falha | OWASP | Antes (vulnerable, prova) | Depois (fixed, prova) |
+|---|---|---|---|
+| Preco/total vindo do cliente | A04 Insecure Design | EXPLORADA | BLOQUEADA |
+| IDOR em GET /orders/:id | A01 Broken Access Control | EXPLORADA | BLOQUEADA |
+| Pagamento on-chain nao conferido | A04/A08 Integridade | EXPLORADA | BLOQUEADA |
+| XSS refletido na busca | A03 Injection | EXPLORADA | BLOQUEADA |
+
+Compra normal: vulnerable PASS, fixed PASS (na fase fixed: PASS).
+
+Notas: "EXPLORADA" = a prova funcionou contra a vulneravel; "BLOQUEADA" = a mesma prova foi barrada na corrigida.
+Com SHOP_PAYMENT=mock a prova de pagamento cobre so o replay de txHash (valor e destinatario exigem a chain real).
