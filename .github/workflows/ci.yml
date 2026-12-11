@@ -47,6 +47,29 @@ jobs:
       - name: ShellCheck
         run: shellcheck -S warning lab/*.sh
 
+  # Menu de cenarios e suite offline da loja (sem chain: SHOP_PAYMENT=mock).
+  lab-menu-shop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Menu de cenarios (listagem)
+        run: ./lab/menu.sh --list
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: shop/package-lock.json
+      - name: Loja - dependencias e Chromium
+        working-directory: shop
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Loja - suite offline (fases attack, fixed e normal)
+        working-directory: shop
+        env:
+          SHOP_PAYMENT: mock
+        run: npm run e2e:all
+
   # Seguranca: analise estatica dos contratos NAO vulneraveis.
   # ponytail: informativo (nao bloqueia). Os contratos vulneraveis/exploits sao
   # propositais e ficam fora; ainda ha achados em src/fixed e src/mocks
