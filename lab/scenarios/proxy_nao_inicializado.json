@@ -1,0 +1,10 @@
+{
+  "id": "proxy_nao_inicializado",
+  "title": "Proxy/implementacao nao inicializado",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_UninitializedProxyTakeover -vv",
+  "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_UninitializedProxyFailsAgainstFixed -vv",
+  "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract UninitializedProxyTest",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": ""
+}

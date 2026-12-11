@@ -1,0 +1,10 @@
+{
+  "id": "governanca_flashloan",
+  "title": "Governanca por flash loan (voto sem snapshot)",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_FlashLoanGovernanceTakeover -vv",
+  "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_FlashLoanGovernanceFailsAgainstSnapshot -vv",
+  "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract GovernanceFlashLoanTest",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": ""
+}

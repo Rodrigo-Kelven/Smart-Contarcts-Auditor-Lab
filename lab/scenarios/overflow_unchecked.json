@@ -1,0 +1,10 @@
+{
+  "id": "overflow_unchecked",
+  "title": "Overflow por unchecked (batchTransfer)",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_UncheckedOverflowMintsTokens -vv",
+  "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_UncheckedOverflowFailsAgainstFixed -vv",
+  "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract UncheckedOverflowTest",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": ""
+}

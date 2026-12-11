@@ -1,0 +1,10 @@
+{
+  "id": "replay_assinatura",
+  "title": "Replay de assinatura (sem nonce/chainId)",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_ReplayDrainsVulnerableVault -vv",
+  "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_ReplayFailsAgainstFixedVault -vv",
+  "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract SignatureReplayTest",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": ""
+}

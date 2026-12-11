@@ -1,0 +1,10 @@
+{
+  "id": "reentrancia_readonly",
+  "title": "Reentrancia somente-leitura",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_ReadOnlyReentrancyLiquidatesHealthyPosition -vv",
+  "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_ReadOnlyReentrancyFailsAgainstFixed -vv",
+  "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract ReadOnlyReentrancyTest",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": ""
+}
