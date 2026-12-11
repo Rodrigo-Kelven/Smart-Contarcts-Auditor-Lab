@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Wallet Lab</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; background: #111; color: #eee; }
+  h1, h2 { margin: .2em 0; } section { border: 1px solid #333; border-radius: 8px; padding: 1rem; margin: 1rem 0; background: #1a1a1a; }
+  button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: .5rem .9rem; cursor: pointer; margin: .2rem .2rem .2rem 0; }
+  button.bad { background: #b91c1c; } button:disabled { opacity: .4; cursor: default; }
+  input, select { background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; padding: .4rem; }
+  code, .mono { font-family: ui-monospace, monospace; font-size: 13px; } .warn { color: #fbbf24; } .ok { color: #4ade80; } .err { color: #f87171; }
+  table { width: 100%; border-collapse: collapse; } td, th { padding: .35rem; border-bottom: 1px solid #333; text-align: left; }
+  #log { white-space: pre-wrap; max-height: 220px; overflow: auto; background: #000; padding: .6rem; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>Wallet Lab</h1>
+<p class="warn">Rede isolada de laboratório (sem valor real). Use um perfil de navegador/carteira SÓ para isto e nunca importe aqui chaves de uma carteira real.</p>
+
+<section>
+  <h2>1. Conectar</h2>
+  <button id="connect">Conectar MetaMask + adicionar rede do lab</button>
+  <div>Conta: <span id="acct" class="mono">-</span> · Saldo: <span id="bal">-</span> ETH</div>
+  <div id="fund" class="mono"></div>
+</section>
+
+<section>
+  <h2>2. Moedas (mint livre de propósito no MockERC20)</h2>
+  <select id="token"></select>
+  quantidade <input id="amount" value="1000" size="8">
+  <button id="mint">Criar (mint) para mim</button>
+  <button id="watch">Mostrar no MetaMask</button>
+  <div>Meu saldo: <span id="tbal">-</span></div>
+</section>
+
+<section>
+  <h2>Ataque 1 — Controle de acesso ausente (UnprotectedTreasury)</h2>
+  <p>A função <code>withdrawAll()</code> não confere quem chama. Sua conta não é a dona: ataque a versão vulnerável e depois tente a corrigida.</p>
+  <table>
+    <tr><th>Contrato</th><th>Endereço</th><th>Dono</th><th>Saldo (ETH)</th><th></th></tr>
+    <tr id="row-vuln"></tr>
+    <tr id="row-fixed"></tr>
+  </table>
+</section>
+
+<section><h2>Registro</h2><div id="log" class="mono"></div></section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const eth = window.ethereum;
+let cfg, me;
+const SEL = { withdrawAll: '0x853828b6', mint: '0x40c10f19', balanceOf: '0x70a08231', owner: '0x8da5cb5b' };
+const pad = (h) => h.replace(/^0x/, '').toLowerCase().padStart(64, '0');
+const toEth = (wei) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toString();
+const short = (a) => a.slice(0, 8) + '…' + a.slice(-6);
+function log(msg, cls = '') { const d = document.createElement('div'); d.className = cls; d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`; $('log').prepend(d); }
+const call = (to, data) => eth.request({ method: 'eth_call', params: [{ to, data }, 'latest'] });
+const getBalance = (a) => eth.request({ method: 'eth_getBalance', params: [a, 'latest'] });
+
+async function connect() {
+  if (!eth) return log('MetaMask não encontrado neste navegador.', 'err');
+  cfg = await (await fetch('/config.json')).json();
+  const chainId = '0x' + cfg.chainId.toString(16);
+  try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }); }
+  catch { await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: 'Lab Real', rpcUrls: [cfg.rpc], nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 } }] }); }
+  [me] = await eth.request({ method: 'eth_requestAccounts' });
+  $('acct').textContent = me;
+  $('fund').textContent = `Sem saldo? ./lab/fund-wallet.sh ${me} 100`;
+  const tok = Object.entries(cfg.contracts).filter(([n]) => n.startsWith('MockERC20'));
+  $('token').replaceChildren(...tok.map(([n, a], i) => new Option(`${i ? 'LTB' : 'LTA'} (${short(a)})`, a)));
+  await refresh();
+  log(`Conectado: ${me}`, 'ok');
+}
+
+async function refresh() {
+  $('bal').textContent = toEth(await getBalance(me));
+  const t = $('token').value;
+  if (t) $('tbal').textContent = (Number(BigInt(await call(t, SEL.balanceOf + pad(me))) / 10n ** 15n) / 1000).toString();
+  for (const [key, name, danger] of [['vuln', 'UnprotectedTreasury', true], ['fixed', 'UnprotectedTreasuryFixed', false]]) {
+    const addr = cfg.contracts[name], row = $('row-' + key);
+    const code = await eth.request({ method: 'eth_getCode', params: [addr, 'latest'] });
+    if (code === '0x') { row.textContent = `${name}: sem código em ${addr}. Deploy obsoleto: rode ./lab/manage.sh`; continue; }
+    const own = '0x' + (await call(addr, SEL.owner)).slice(26);
+    const cells = [name, short(addr), short(own) + (own.toLowerCase() === me.toLowerCase() ? ' (você)' : ''), toEth(await getBalance(addr))];
+    const btn = document.createElement('button'); btn.textContent = 'Atacar withdrawAll()'; if (danger) btn.className = 'bad';
+    btn.onclick = () => attack(name, addr);
+    row.replaceChildren(...cells.map((c) => Object.assign(document.createElement('td'), { textContent: c })), document.createElement('td'));
+    row.lastChild.append(btn);
+  }
+}
+
+async function attack(name, to) {
+  try {
+    log(`Simulando withdrawAll() em ${name} com a sua conta (eth_call)…`);
+    try { await eth.request({ method: 'eth_call', params: [{ from: me, to, data: SEL.withdrawAll }, 'latest'] }); log('Simulação: passaria.', 'ok'); }
+    catch (e) { log(`Simulação: REVERTE (${e.message}${e.data ? ' ' + JSON.stringify(e.data) : ''})`, 'err'); }
+    // gas fixo: mesmo se reverter, a tx é enviada e minerada, e você vê o fracasso no explorador
+    const hash = await eth.request({ method: 'eth_sendTransaction', params: [{ from: me, to, data: SEL.withdrawAll, gas: '0x30d40' }] });
+    log(`Tx enviada: ${hash}`);
+    await waitReceipt(hash);
+  } catch (e) { log(`Cancelado/erro: ${e.message}`, 'err'); }
+  await refresh();
+}
+
+async function waitReceipt(hash) {
+  for (let i = 0; i < 40; i++) {
+    const r = await eth.request({ method: 'eth_getTransactionReceipt', params: [hash] });
+    if (r) return log(r.status === '0x1' ? `Tx confirmada (bloco ${parseInt(r.blockNumber, 16)}): SUCESSO` : `Tx confirmada (bloco ${parseInt(r.blockNumber, 16)}): REVERTIDA`, r.status === '0x1' ? 'ok' : 'err');
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  log('Sem recibo ainda; confira no Dora.', 'warn');
+}
+
+$('connect').onclick = () => connect().catch((e) => log(e.message, 'err'));
+$('token').onchange = () => refresh();
+$('mint').onclick = async () => {
+  try {
+    const wei = (BigInt(Math.round(Number($('amount').value) * 1000)) * 10n ** 15n).toString(16);
+    const hash = await eth.request({ method: 'eth_sendTransaction', params: [{ from: me, to: $('token').value, data: SEL.mint + pad(me) + pad(wei) }] });
+    log(`mint enviado: ${hash}`); await waitReceipt(hash); await refresh();
+  } catch (e) { log(e.message, 'err'); }
+};
+$('watch').onclick = () => eth.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: $('token').value, symbol: $('token').selectedIndex ? 'LTB' : 'LTA', decimals: 18 } } }).catch((e) => log(e.message, 'err'));
+</script>
+</body>
+</html>
