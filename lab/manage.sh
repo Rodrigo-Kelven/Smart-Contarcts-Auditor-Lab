@@ -211,38 +211,145 @@ case "${1:-menu}" in
   *) sed -n '2,16p' "$0"; exit 2 ;;
 esac
 
+# ---- menu interativo: so numeros (0 = voltar), sem letras para decorar ------------
+B=$'\033[1m'; C=$'\033[36m'; Z=$'\033[0m'; [ -t 1 ] || { B=; C=; Z=; }
+CH=""; PICK=""
+# menu <titulo> <opcao>...: mostra as opcoes numeradas e deixa a escolha em CH.
+# CH=0 voltar (rotulo em BACK); CH="-" entrada vazia/invalida (o chamador so redesenha). Retorna 1 no fim da entrada.
+menu() {
+  local t="$1" i=1 o; shift
+  printf '\n%s== %s ==%s\n' "$B$C" "$t" "$Z"
+  for o in "$@"; do printf '  %s%2d%s) %s\n' "$B" "$i" "$Z" "$o"; i=$((i + 1)); done
+  printf '  %s 0%s) %s\n' "$B" "$Z" "${BACK:-Voltar}"
+  read -r -p "Escolha: " CH || return 1
+  if [[ ! "$CH" =~ ^[0-9]+$ ]] || [ "$CH" -gt "$#" ]; then [ -z "$CH" ] || echo "  Opcao invalida."; CH="-"; fi
+  CH=${CH#0}; [ "$CH" = "" ] && CH=0; return 0
+}
+# pick <titulo> <item>...: lista numerada; devolve o item escolhido em PICK (retorno 1 = cancelou).
+pick() {
+  local t="$1" i=1 o c; shift; local items=("$@")
+  echo; echo "  $t"
+  for o in "${items[@]}"; do printf '   %2d) %s\n' "$i" "$o"; i=$((i + 1)); done
+  echo "    0) cancelar"
+  read -r -p "  Escolha: " c || return 1
+  [[ "$c" =~ ^[1-9][0-9]*$ ]] && [ "$c" -le "${#items[@]}" ] || return 1
+  PICK="${items[$((c - 1))]}"
+}
+ask() { read -r -p "  $1" "$2"; } # ask <prompt> <variavel>
+pause() { read -r -p "  (Enter para continuar) " _ || true; }
+
+toggle_svc() {
+  local s="$1" c
+  if pid_of "$s" >/dev/null || { [ "$s" = rede ] && net_up; }; then
+    if [ "$s" = rede ]; then ask "Isto REMOVE a rede e o estado da chain. Confirma (s/N)? " c; [ "$c" = s ] || return 0; fi
+    stop_svc "$s"
+  else start_svc "$s"; fi
+}
+
+urls() {
+  echo; echo "  Enderecos (abra no navegador):"
+  printf '    %-16s %s\n' "painel" "$DASH_URL" "loja vulneravel" "http://127.0.0.1:3001" "loja corrigida" "http://127.0.0.1:3002" "wallet lab" "http://127.0.0.1:${WALLET_PORT:-8788}"
+  [ -n "$(env_get DORA_URL)" ] && printf '    %-16s %s  (so consenso: slots/epocas)\n' "dora" "$(env_get DORA_URL)"
+  [ -n "$(env_get RPC_URL)" ] && printf '    %-16s %s  (MetaMask: chain id %s)\n' "rpc" "$(env_get RPC_URL)" "$(env_get CHAIN_ID)"
+}
+
+menu_servicos() {
+  local ops s c
+  while true; do
+    ops=(); for s in "${SERVICES[@]}"; do ops+=("$(printf '%-16s %s' "$s" "$(state "$s")")  <- ligar/desligar"); done
+    ops+=("Subir TUDO (rede, deploy, painel, bots, loja, wallet lab)" "Derrubar TUDO (remove a rede)" "Ver o log de um servico" "Mostrar enderecos (URLs)")
+    menu "SERVICOS" "${ops[@]}" || return 1
+    case "$CH" in
+      0) return 0 ;; -) ;;
+      9) up_all ;;
+      10) ask "Derrubar tudo e remover a rede. Confirma (s/N)? " c; [ "$c" = s ] && down_all ;;
+      11) pick "Log de qual servico?" "${SERVICES[@]}" && { [ -f "$RUN/$PICK.log" ] && tail -n 30 "$RUN/$PICK.log" || echo "  sem log para '$PICK'."; pause; } ;;
+      12) urls; pause ;;
+      *) toggle_svc "${SERVICES[$((CH - 1))]}" ;;
+    esac
+  done
+}
+
+# Escolhe um endereco: das suas wallets cadastradas ou digitado. Resultado em ADDR.
+choose_addr() {
+  local mine=() a; [ -s "$MINE" ] && mapfile -t mine <"$MINE"
+  ADDR=""
+  if [ "${#mine[@]}" -gt 0 ]; then
+    pick "Para qual wallet?" "${mine[@]}" "Digitar outro endereco" || return 1
+    [ "$PICK" != "Digitar outro endereco" ] && { ADDR="$PICK"; return 0; }
+  fi
+  ask "Endereco (0x...): " a || return 1; ADDR="$a"
+}
+
+menu_contas() {
+  local v i
+  while true; do
+    show_mine
+    menu "CONTAS E FUNDOS" "Listar as 20 wallets do lab e suas wallets (saldos)" "Enviar fundos (ETH) a uma wallet" "Cadastrar minha wallet (aparece no painel)" "Ver a chave privada de uma conta do lab" "Esquecer as wallets cadastradas" || return 1
+    case "$CH" in
+      0) return 0 ;; -) ;;
+      1) sub wallets; pause ;;
+      2) if choose_addr; then ask "Quantos ETH? [25] " v; sub fund "$ADDR" "${v:-25}"; fi ;;
+      3) ask "Endereco da sua wallet (0x...): " v; sub mine_add "$v" ;;
+      4) ask "Indice da conta (0-19) [0]: " i; sub wallets "${i:-0}" | tail -3; pause ;;
+      5) rm -f "$MINE"; echo "  wallets cadastradas removidas." ;;
+    esac
+  done
+}
+
+menu_contratos() {
+  local t
+  while true; do
+    menu "CONTRATOS E TESTES" "Listar contratos implantados" "Rodar TODOS os testes (forge test)" "Rodar os testes de um contrato" || return 1
+    case "$CH" in
+      0) return 0 ;; -) ;;
+      1) sub contracts; pause ;;
+      2) sub run_tests; pause ;;
+      3) mapfile -t t < <(grep -rhoE '^contract +[A-Za-z0-9_]+' test | awk '{print $2}' | sort -u)
+         [ "${#t[@]}" -gt 0 ] && pick "Qual contrato de teste?" "${t[@]}" && { sub run_tests "$PICK"; pause; } ;;
+    esac
+  done
+}
+
+menu_caos() {
+  local n v nodes=()
+  while true; do
+    menu "CAOS (resiliencia da rede)" "Status da chain (bloco, slot, epoca)" "Verificar que a chain avanca" "Parar um no" "Religar um no" "Spam no mempool" || return 1
+    case "$CH" in
+      0) return 0 ;; -) ;;
+      1) sub ./lab/chaos.sh status ;;
+      2) sub ./lab/chaos.sh verify-progress ;;
+      3|4) net_up || { echo "  precisa da rede no ar."; continue; }
+         mapfile -t nodes < <(kurtosis enclave inspect lab-chain 2>/dev/null | awk '{print $2}' | grep -E '^(el|cl|vc)-[2-9]-')
+         [ "${#nodes[@]}" -gt 0 ] || { echo "  nenhum no (2+) encontrado."; continue; }
+         if pick "Qual no?" "${nodes[@]}"; then sub ./lab/chaos.sh "$([ "$CH" = 3 ] && echo stop-node || echo start-node)" "$PICK"; fi ;;
+      5) ask "Quantas transacoes? [20] " n; sub ./lab/chaos.sh mempool-spam "${n:-20}" ;;
+    esac
+  done
+}
+
+menu_ataques() {
+  while true; do
+    menu "ATAQUES E SIMULACOES" "Cenarios de teste/ataque (atacar, corrigir, retestar)" "Campanha antes/depois (todos os ataques, em numeros)" "MEV ao vivo (sanduiche na rede)" "Caos na rede (parar no, spam)" || return 1
+    case "$CH" in
+      0) return 0 ;; -) ;;
+      1) sub ./lab/menu.sh ;;
+      2) sub ./lab/campaign.sh; pause ;;
+      3) if deployed; then sub ./lab/mev.sh; else echo "  precisa da rede e do deploy."; fi ;;
+      4) menu_caos || return 1 ;;
+    esac
+  done
+}
+
 while true; do
   show_status
-  cat <<'EOF'
- SERVICOS   1-8) liga/desliga o servico numerado   u) subir TUDO   d) derrubar TUDO (remove a rede)   l) ver log
- CONTAS     w) listar wallets e saldos   k) chave privada de uma conta   f) enviar fundos a um endereco   n) cadastrar minha wallet
- CONTRATOS  c) listar contratos implantados   t) rodar todos os testes   x) testar um contrato
- ATAQUES    a) cenarios de teste/ataque   p) campanha antes/depois   m) MEV ao vivo   h) caos (status/parar no/spam)
- r) atualizar   q) sair (os servicos continuam rodando)
-EOF
-  read -r -p "Opcao: " o || break
-  case "$o" in
-    [1-8]) s="${SERVICES[$((o - 1))]}"
-      if pid_of "$s" >/dev/null || { [ "$s" = rede ] && net_up; }; then
-        if [ "$s" = rede ]; then read -r -p "  Isto REMOVE a rede e o estado da chain. Confirma (s/N)? " c || break; [ "$c" = s ] || continue; fi
-        stop_svc "$s"
-      else start_svc "$s"; fi ;;
-    u) up_all ;;
-    d) read -r -p "  Derrubar tudo e remover a rede. Confirma (s/N)? " c || break; [ "$c" = s ] && down_all ;;
-    w) sub wallets ;;
-    k) read -r -p "  Indice da conta (0-19): " i || break; sub wallets "$i" ;;
-    f) read -r -p "  Endereco: " ad || break; read -r -p "  ETH [25]: " v || break; sub fund "$ad" "${v:-25}" ;;
-    n) read -r -p "  Endereco da sua wallet: " ad || break; sub mine_add "$ad" ;;
-    c) sub contracts ;;
-    t) sub run_tests ;;
-    x) read -r -p "  Nome do contrato de teste: " tc || break; sub run_tests "$tc" ;;
-    a) sub ./lab/menu.sh ;;
-    p) sub ./lab/campaign.sh ;;
-    m) if deployed; then sub ./lab/mev.sh; else echo "  precisa da rede e do deploy."; fi ;;
-    h) read -r -p "  chaos.sh (status | stop-node <svc> | start-node <svc> | mempool-spam <n>): " ca || break; [ -n "$ca" ] && sub ./lab/chaos.sh $ca ;;
-    l) read -r -p "  Servico: " s || break; [ -f "$RUN/$s.log" ] && tail -n 30 "$RUN/$s.log" || echo "  sem log para '$s'." ;;
-    r|"") ;;
-    q) break ;;
-    *) echo "  Opcao invalida." ;;
+  BACK="Sair (os servicos continuam rodando)" menu "LABORATORIO DE SEGURANCA BLOCKCHAIN" \
+    "Servicos (rede, deploy, painel, bots, lojas, wallet lab)" "Contas e fundos" "Contratos e testes" "Ataques e simulacoes" "Atualizar status" || break
+  case "$CH" in
+    0) break ;; -|5) ;;
+    1) menu_servicos || break ;;
+    2) menu_contas || break ;;
+    3) menu_contratos || break ;;
+    4) menu_ataques || break ;;
   esac
 done

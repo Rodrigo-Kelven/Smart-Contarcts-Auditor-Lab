@@ -17,7 +17,9 @@ Qualquer endereço chama a função e recebe **todo** o saldo.
 ```solidity
 function withdrawAll() external {            // qualquer um pode chamar
     uint256 amount = address(this).balance;  // todo o saldo
-    payable(msg.sender).call{value: amount}("");
+    payable(msg.sender).call{value: amount}(""); 
+    // Pega o endereço de quem executou a função (msg.sender) e o converte para o tipo payable (pagável)
+    // autorizando-o a receber
 }
 ```
 Guardar o dono no construtor não protege nada: o construtor roda uma vez e só armazena o valor.

@@ -17,6 +17,7 @@ contract UnprotectedTreasuryFixed is Ownable {
         emit Deposited(msg.sender, msg.value);
     }
 
+    // aqui nego se arrombou, somente o dono pode chamar a funcao retirar saldo do contarto
     function withdrawAll() external onlyOwner {
         uint256 amount = address(this).balance;
         (bool success,) = payable(msg.sender).call{value: amount}("");
