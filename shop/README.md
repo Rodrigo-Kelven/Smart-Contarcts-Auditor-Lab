@@ -2,13 +2,13 @@
 
 App **fictício e 100% didático** para ensinar auditoria de aplicação web. Escuta só em `127.0.0.1`, usa dados falsos e a chain local do laboratório (chaves públicas da mnemônica do Foundry; a loja recebe na conta #9). Nenhum código daqui aceita URL fora de `127.0.0.1`/`localhost` (recusa e sai). Não há scanner genérico: cada prova conhece a falha plantada nesta loja.
 
-Dependências: `viem` e `@playwright/test` (servidor em `node:http`).
+Dependências: `viem`, `ethers` (só o bundle UMD do navegador, para a carteira gerada) e `@playwright/test` (servidor em `node:http`).
 
 ## Estrutura
 
-- `server.js`: entrada. `SHOP_MODE=vulnerable|fixed` (portas 3001/3002; `SHOP_PORT` muda).
-- `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas.
-- `app/chain.js`: LTA (endereço vem do `broadcast/`, como em `bots/index.js`), conta da loja, conferência de `Transfer` no RPC.
+- `server.js`: entrada. **Uma só loja** na porta 3001 (`SHOP_PORT` muda). O seletor "Contratos: vulneráveis / corrigidos" do topo escolhe o modo da sessão; `SHOP_MODE=vulnerable|fixed` só define o modo inicial.
+- `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas. Também expõe `/api/config`, `/api/mode`, `/api/treasury`, `/api/faucet` (conta #0, só local) e `/api/rpc` (proxy JSON-RPC com lista fechada de métodos).
+- `app/chain.js`: endereços de `UnprotectedTreasury` e `UnprotectedTreasuryFixed` (vêm do `broadcast/`) e cliente do RPC. O pedido é pago em **ETH** (1 unidade do catálogo = 0,01 ETH) com `deposit()` na tesouraria do modo.
 - `e2e/`: `purchase.spec.js` (compra normal) e `proofs.spec.js` (as 4 provas).
 
 ## Falhas plantadas (OWASP)
@@ -17,10 +17,10 @@ Dependências: `viem` e `@playwright/test` (servidor em `node:http`).
 |---|---|---|---|
 | 1 | Preço/total vindo do cliente (A04) | usa `total` do corpo do checkout | recalcula no servidor |
 | 2 | IDOR em `GET /orders/:id` (A01) | não confere o dono | confere a sessão (cookie), 404 se alheio |
-| 3 | Pagamento on-chain não conferido (A04/A08) | aceita qualquer `txHash` | exige `Transfer` de LTA, valor >= total, destinatário = loja e `txHash` único |
+| 3 | Pagamento on-chain não conferido (A04/A08) | aceita qualquer `txHash` | exige `deposit()` na tesouraria do modo, valor >= total, evento `Deposited` do pagador e `txHash` único |
 | 4 | XSS refletido na busca (A03) | termo cru no HTML | escapa + CSP |
 
-Pagamento: o cliente transfere LTA ao endereço da loja e envia o `txHash` em `POST /api/orders/:id/pay`. Na variante fixed o checkout recebe `payer` (endereço do pagador, obrigatório on-chain) e o pagamento só vale se o `Transfer` vier desse endereço. Limite residual: `payer` é só declarado, sem assinatura; quem conhecer o `txHash` de um pagamento ainda não reivindicado e declarar o mesmo `payer` num pedido seu consegue reivindicá-lo (provar posse exigiria assinar uma mensagem com a chave do pagador). A variante vulnerable ignora o `payer`.
+Pagamento: o cliente assina um `deposit()` com ETH na tesouraria (MetaMask ou carteira gerada no navegador) e envia o `txHash` em `POST /api/orders/:id/pay`. Na variante fixed o checkout recebe `payer` (endereço do pagador, obrigatório on-chain) e o pagamento só vale se o `Deposited` vier desse endereço. Limite residual: `payer` é só declarado, sem assinatura; quem conhecer o `txHash` de um pagamento ainda não reivindicado e declarar o mesmo `payer` num pedido seu consegue reivindicá-lo (provar posse exigiria assinar uma mensagem com a chave do pagador). A variante vulnerable ignora o `payer`.
 
 ## Rodar
 
@@ -43,5 +43,9 @@ Os scripts sobem e derrubam o servidor sozinhos. Uma prova só: `npm run e2e:att
 ## Integração
 
 - **Menu:** `./lab/menu.sh` lista o segmento `shop` (`loja_preco_cliente`, `loja_idor`, `loja_pagamento` [rede], `loja_xss`); `./lab/menu.sh --run loja_xss full`.
-- **Bots:** `SHOP_URL=http://127.0.0.1:3002 SHOP_PAYMENT=chain ./lab/bots.sh` (loja iniciada com `npm start`) adiciona a ação `shop` (peso `SHOP_WEIGHT`, padrão 10; 0 sem `SHOP_URL`): o bot monta um pedido, paga em LTA e informa o `txHash`.
+- **Bots:** `SHOP_URL=http://127.0.0.1:3001 SHOP_PAYMENT=chain ./lab/bots.sh` (loja iniciada com `npm start`) adiciona a ação `shop` (peso `SHOP_WEIGHT`, padrão 10; 0 sem `SHOP_URL`): o bot monta um pedido, paga em ETH (`deposit()`) e informa o `txHash`.
 - **Painel:** `DASHBOARD_URL=http://127.0.0.1:<porta> SHOP_MODE=fixed npm start` envia eventos (pedido criado/pago, acesso negado, `txHash` reutilizado, pagamento recusado) ao `POST /event` do painel.
+
+## Exploração da tesouraria (a parte nova)
+
+Depois de pagar, o ETH dos pedidos fica na tesouraria. O painel "🏦 Tesouraria da loja" mostra dono e saldo e tem o botão **Atacar `withdrawAll()`** com a carteira conectada (por exemplo a sua `0x053E…`): no modo **vulnerável** a chamada passa e drena o dinheiro dos clientes; no **corrigido** reverte com `OwnableUnauthorizedAccount`. Os mesmos contratos são atacados no Wallet Lab (`docs/WALLET.md`).

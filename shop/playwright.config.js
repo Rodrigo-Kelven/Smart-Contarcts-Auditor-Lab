@@ -1,9 +1,9 @@
 import { defineConfig } from '@playwright/test';
 import { localUrl } from './app/guard.js';
 
-// Sobe/derruba a loja sozinho (webServer). Variante por SHOP_MODE; so 127.0.0.1.
+// Sobe/derruba a loja sozinho (webServer). SHOP_MODE define o modo inicial das sessoes; so 127.0.0.1.
 const MODE = process.env.SHOP_MODE ?? 'vulnerable';
-const PORT = MODE === 'vulnerable' ? 3001 : 3002;
+const PORT = Number(process.env.SHOP_PORT ?? 3001);
 const baseURL = localUrl(`http://127.0.0.1:${PORT}`, 'URL da loja');
 
 export default defineConfig({

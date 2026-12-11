@@ -4,18 +4,23 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseEventLogs, parseUnits } from 'viem';
+import { formatEther, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
-import { chainClients, shopAddress, transferEvent } from './chain.js';
+import { chainClients, depositedEvent } from './chain.js';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const TX = /^0x[0-9a-fA-F]{64}$/;
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
+const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
+const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
+// Preco: 1 unidade do catalogo = 0.01 ETH.
+const toWei = (units) => BigInt(Math.round(units)) * 10n ** 16n;
+const priceEth = (units) => (units / 100).toFixed(2);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function createShop({ mode, payment, dashboardUrl }) {
-  const MODE = mode;
+export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
+  const modes = new Map();   // sid -> 'vulnerable' | 'fixed' (a loja e uma so; o modo e escolhido no front)
   const mock = payment === 'mock';
   const chain = mock ? null : chainClients(); // RPC_URL/CHAIN_ID obrigatorios fora do modo mock
   const dash = dashboardUrl ? localUrl(dashboardUrl, 'DASHBOARD_URL') : null;
@@ -29,13 +34,15 @@ export function createShop({ mode, payment, dashboardUrl }) {
     if (dash) fetch(`${dash}/event`, { method: 'POST', body: JSON.stringify({ title: `Loja: ${title}`, detail, severity }) }).catch(() => {});
   };
 
+  // Pagamento = deposit() na treasury do modo do pedido, com valor suficiente, feito pelo pagador declarado.
   async function verifyPayment(order, txHash) {
     if (mock) return true; // modo offline: sem RPC (so formato e unicidade, conferidos antes)
-    const receipt = await chain.pub.getTransactionReceipt({ hash: txHash }).catch(() => null);
+    const [receipt, tx] = await Promise.all([chain.pub.getTransactionReceipt({ hash: txHash }), chain.pub.getTransaction({ hash: txHash })]).catch(() => []);
     if (!receipt || receipt.status !== 'success') return false;
-    const need = parseUnits(String(order.total), 18);
-    return parseEventLogs({ abi: [transferEvent], logs: receipt.logs }).some((l) =>
-      l.address.toLowerCase() === chain.lta.toLowerCase() && l.args.to.toLowerCase() === shopAddress.toLowerCase() && l.args.value >= need
+    const treasury = chain.treasuries[order.mode].toLowerCase();
+    if (tx.to?.toLowerCase() !== treasury || tx.value < order.totalWei) return false;
+    return parseEventLogs({ abi: [depositedEvent], logs: receipt.logs }).some((l) =>
+      l.address.toLowerCase() === treasury && l.args.amount >= order.totalWei
       && l.args.from.toLowerCase() === order.payer); // fixed: so conta quem pagou o pedido (vulnerable nem chega aqui)
   }
 
@@ -54,10 +61,11 @@ export function createShop({ mode, payment, dashboardUrl }) {
     const send = (code, body, type = 'application/json; charset=utf-8') => res.writeHead(code, { 'Content-Type': type }).end(typeof body === 'string' ? body : JSON.stringify(body));
     const readBody = () => new Promise((ok, bad) => {
       let b = '';
-      req.on('data', (c) => { b += c; if (b.length > 4096) { bad(new Error('grande')); req.destroy(); } });
+      req.on('data', (c) => { b += c; if (b.length > 16384) { bad(new Error('grande')); req.destroy(); } });
       req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { bad(e); } });
     });
     const p = url.pathname;
+    const MODE = modes.get(sid) ?? defaultMode;
 
     const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
     if (req.method === 'GET' && files[p]) return send(200, readFileSync(join(PUBLIC, files[p][0]), 'utf8'), files[p][1]);
@@ -65,6 +73,41 @@ export function createShop({ mode, payment, dashboardUrl }) {
     if (req.method === 'GET' && img) {
       const svg = image(img[1]);
       return svg ? (res.setHeader('Cache-Control', 'public, max-age=3600'), send(200, svg, 'image/svg+xml')) : send(404, { error: 'imagem nao encontrada' });
+    }
+    if (req.method === 'GET' && p === '/vendor/ethers.js') return send(200, readFileSync(join(import.meta.dirname, '..', 'node_modules', 'ethers', 'dist', 'ethers.umd.min.js'), 'utf8'), 'text/javascript; charset=utf-8');
+
+    // ---- modo (vulneravel/corrigido) e dados da chain para o front
+    if (req.method === 'GET' && p === '/api/config') {
+      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null });
+    }
+    if (req.method === 'POST' && p === '/api/mode') {
+      const { mode: m } = await readBody();
+      if (!['vulnerable', 'fixed'].includes(m)) return send(400, { error: 'modo invalido' });
+      modes.set(sid, m); return send(200, { mode: m });
+    }
+    if (!mock && req.method === 'GET' && p === '/api/treasury') {
+      const out = {};
+      for (const [k, address] of Object.entries(chain.treasuries)) {
+        const [balance, owner] = await Promise.all([chain.pub.getBalance({ address }), chain.pub.readContract({ address, abi: OWNER_ABI, functionName: 'owner' })]);
+        out[k] = { address, owner, balanceEth: formatEther(balance) };
+      }
+      return send(200, out);
+    }
+    // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
+    if (!mock && req.method === 'POST' && p === '/api/faucet') {
+      const { address } = await readBody();
+      if (!ADDR.test(String(address))) return send(400, { error: 'endereco invalido' });
+      if ((await chain.pub.getBalance({ address })) >= chain.parseEther('10')) return send(200, { funded: false, note: 'ja tem saldo' });
+      const hash = await chain.funder.sendTransaction({ to: address, value: chain.parseEther('5') });
+      await chain.pub.waitForTransactionReceipt({ hash });
+      return send(200, { funded: true, hash });
+    }
+    // Proxy JSON-RPC (lista fechada de metodos): evita CORS no navegador e deixa a carteira gerada assinar localmente.
+    if (!mock && req.method === 'POST' && p === '/api/rpc') {
+      const rpc = await readBody();
+      if (!RPC_ALLOWED.has(rpc.method)) return send(403, { jsonrpc: '2.0', id: rpc.id ?? null, error: { code: -32601, message: 'metodo nao permitido' } });
+      const r = await fetch(chain.rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(rpc) });
+      return send(200, await r.text());
     }
     if (req.method === 'GET' && p === '/api/categories') return send(200, categories);
     if (req.method === 'GET' && p === '/api/restaurants') return send(200, restaurants);
@@ -78,7 +121,7 @@ export function createShop({ mode, payment, dashboardUrl }) {
       const shown = MODE === 'vulnerable' ? q : esc(q);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (MODE === 'fixed') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; object-src 'none'");
-      const cards = hits.map((d) => `<li class="card"><img class="thumb" src="/img/${d.id}.svg" alt="${esc(d.name)}" width="120" height="78"><div class="card-body"><b>${esc(d.name)}</b><small>${esc(d.restaurant)}</small><span class="price">${d.price} LTA</span></div><button class="add" data-id="${d.id}">Adicionar</button></li>`).join('');
+      const cards = hits.map((d) => `<li class="card"><img class="thumb" src="/img/${d.id}.svg" alt="${esc(d.name)}" width="120" height="78"><div class="card-body"><b>${esc(d.name)}</b><small>${esc(d.restaurant)}</small><span class="price">${priceEth(d.price)} ETH</span></div><button class="add" data-id="${d.id}">Adicionar</button></li>`).join('');
       return send(200, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Busca - Delivery Lab</title><link rel="stylesheet" href="/style.css"><body class="search-page"><header class="topbar"><a class="brand" href="/">🛵 Delivery Lab</a><a class="back" href="/">← Voltar à loja</a></header><main class="container"><h1>Resultados para: ${shown}</h1><ul id="results" class="results">${cards || '<li class="empty">Nada encontrado. Tente "pizza", "sushi" ou "burger".</li>'}</ul></main><div id="toasts" aria-live="polite"></div><script src="/app.js"></script></body></html>`, 'text/html; charset=utf-8');
     }
 
@@ -114,13 +157,13 @@ export function createShop({ mode, payment, dashboardUrl }) {
       const payer = body.payer === undefined ? null : String(body.payer).toLowerCase();
       if (payer !== null && !ADDR.test(payer)) return send(400, { error: 'payer invalido' });
       if (MODE === 'fixed' && !mock && !payer) return send(400, { error: 'informe o endereco do pagador (payer)' });
-      let total = cartTotal(cart); // preco calculado no servidor
+      let total = cartTotal(cart); // preco calculado no servidor (unidades do catalogo; 1 unidade = 0.01 ETH)
       // FALHA 1 (preco vindo do cliente, OWASP A04): a vulneravel confia no `total` do corpo.
       if (MODE === 'vulnerable' && body.total !== undefined) total = Number(body.total);
-      const order = { id: String(nextId++), sid, items: { ...cart }, total, status: 'aguardando_pagamento', txHash: null, payer, paying: false };
+      const order = { id: String(nextId++), sid, mode: MODE, totalWei: toWei(total), items: { ...cart }, total, status: 'aguardando_pagamento', txHash: null, payer, paying: false };
       orders.set(order.id, order); carts.set(sid, {});
-      notify('pedido criado', `#${order.id} total ${order.total} LTA`);
-      return send(201, { orderId: order.id, total: order.total, payTo: shopAddress, token: mock ? null : chain.lta });
+      notify('pedido criado', `#${order.id} total ${priceEth(order.total)} ETH (${MODE})`);
+      return send(201, { orderId: order.id, total: order.total, totalEth: priceEth(order.total), totalWei: order.totalWei.toString(), mode: MODE, payTo: mock ? null : chain.treasuries[MODE] });
     }
 
     // ---- pedidos
@@ -148,7 +191,7 @@ export function createShop({ mode, payment, dashboardUrl }) {
       const { txHash } = await readBody();
       // FALHA 3 (pagamento nao conferido, OWASP A04/A08): a vulneravel marca "pago" com QUALQUER txHash
       // (sem checar valor, destinatario, nem se o hash ja foi usado).
-      if (MODE === 'vulnerable') { o.status = 'pago'; o.txHash = String(txHash); notify('pedido pago (sem conferencia)', `#${o.id}`, 'warn'); return send(200, { status: o.status }); }
+      if (o.mode === 'vulnerable') { o.status = 'pago'; o.txHash = String(txHash); notify('pedido pago (sem conferencia)', `#${o.id}`, 'warn'); return send(200, { status: o.status }); }
       const h = String(txHash).toLowerCase();
       if (!TX.test(h)) return send(400, { error: 'txHash invalido' });
       if (usedTx.has(h)) { notify('txHash reutilizado', `#${o.id}`, 'warn'); return send(409, { error: 'txHash ja usado' }); }

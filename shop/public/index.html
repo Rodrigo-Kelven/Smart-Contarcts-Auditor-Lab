@@ -11,6 +11,9 @@
     <input name="q" id="q" placeholder="Buscar prato ou restaurante" aria-label="buscar" autocomplete="off">
     <button>Buscar</button>
   </form>
+  <label class="mode-pick">Contratos:
+    <select id="mode" aria-label="modo dos contratos"><option value="vulnerable">🔓 vulneráveis</option><option value="fixed">🔒 corrigidos</option></select>
+  </label>
   <button type="button" class="ghost" id="theme" aria-label="Alternar tema">🌓</button>
 </header>
 
@@ -18,7 +21,7 @@
   <main>
     <section class="hero">
       <h1>Peça o que der fome 🍽️</h1>
-      <p>Pague em LTA direto da sua wallet. Loja fictícia e didática, dados falsos, chain local.</p>
+      <p>Pague em ETH assinando a transação com a sua wallet. Loja fictícia e didática, dados falsos, chain local.</p>
     </section>
     <nav class="chips" id="categories" aria-label="Categorias"></nav>
     <div id="menu"></div>
@@ -27,17 +30,23 @@
   <aside class="cart-panel">
     <h2>🧺 Carrinho</h2>
     <ul id="cart"></ul>
-    <div class="total-row"><span>Total</span><span><span id="cart-total">0</span> LTA</span></div>
-    <div class="checkout">
-      <input id="payer" placeholder="seu endereço (pagador, 0x…)" aria-label="payer">
-      <button id="checkout">Finalizar pedido</button>
-    </div>
+    <div class="total-row"><span>Total</span><span><span id="cart-total">0.00</span> ETH</span></div>
+    <section class="wallet" id="wallet">
+      <h3>👛 Carteira</h3>
+      <button type="button" id="connect-mm">Conectar MetaMask</button>
+      <button type="button" id="gen-wallet">Usar carteira gerada</button>
+      <div class="mono" id="acct">não conectada</div>
+      <div>Saldo: <span id="bal">-</span> ETH</div>
+    </section>
+    <div class="checkout"><button id="checkout">Finalizar pedido</button></div>
     <section id="payment" hidden>
       <h2>💳 Pagamento</h2>
-      <p>Pedido <b id="order-id"></b>: pague <b id="amount"></b> LTA para <code id="pay-to"></code></p>
-      <p>Token LTA: <code id="token"></code></p>
-      <input id="txhash" placeholder="txHash da transferência" aria-label="txHash">
-      <button id="pay">Confirmar pagamento</button>
+      <p>Pedido <b id="order-id"></b>: pague <b id="amount"></b> ETH para a tesouraria/Smart Contract <code id="pay-to"></code></p>
+      <p>Chamada: <code>deposit()</code> com valor em ETH, assinada pela sua carteira.</p>
+      <button id="pay">Pagar com a carteira</button>
+      <details><summary>Informar txHash manualmente</summary>
+        <input id="txhash" placeholder="txHash do deposit()" aria-label="txHash"><button id="pay-manual" type="button">Confirmar</button>
+      </details>
       <p id="status" role="status"></p>
       <ol class="tracker" id="tracker" hidden>
         <li data-icon="📥">Recebido</li><li data-icon="👨‍🍳">Preparando</li><li data-icon="🛵">A caminho</li><li data-icon="🏠">Entregue</li>
@@ -46,7 +55,15 @@
     </section>
     <h3>Meus pedidos</h3>
     <ul class="orders" id="orders"></ul>
+    <section class="treasury" id="treasury-box">
+      <h3>🏦 Tesouraria da loja</h3>
+      <p><small>Onde o ETH dos pedidos fica guardado. <code>withdrawAll()</code> deveria ser só do dono.</small></p>
+      <table><tr><th>Contrato</th><th>Dono</th><th>Saldo (ETH)</th></tr><tr id="row-vulnerable"></tr><tr id="row-fixed"></tr></table>
+      <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
+      <pre id="log" class="mono"></pre>
+    </section>
   </aside>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<script src="/vendor/ethers.js"></script>
 <script src="/app.js"></script>

@@ -86,8 +86,11 @@ implante outra só para você:
 source lab/chain-lib.sh
 forge create src/vulnerable/UnprotectedTreasury.sol:UnprotectedTreasury --value 5ether \
   --private-key $(account_key 0) --rpc-url $RPC_URL --broadcast
-cast send <novo-endereco> "withdrawAll()" --private-key $(account_key 3) --rpc-url $RPC_URL
 ```
+
+Preferir terminal a MetaMask? `./lab/exploit-manual.sh <chave> <novo-endereco>` faz a chamada
+por você (mostra saldo antes/depois e decodifica o revert quando o alvo está protegido) — veja
+[docs/ataques/01-controle-de-acesso.md](ataques/01-controle-de-acesso.md#replicar-à-mão-terminal).
 
 **Onde ver o que aconteceu:** painel (`./lab/dashboard.sh`, `:8787`), que mostra a transação
 decodificada; ou `cast receipt <hash> --rpc-url $RPC_URL`. O Dora (`:36000`) é do consenso e não

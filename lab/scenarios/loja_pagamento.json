@@ -1,6 +1,6 @@
 {
   "id": "loja_pagamento",
-  "title": "Loja: pagamento on-chain em LTA nao conferido (A04/A08)",
+  "title": "Loja: pagamento on-chain em ETH (deposit na tesouraria) nao conferido (A04/A08)",
   "segment": "shop",
   "attack": ". ./lab/chain-lib.sh && cd shop && { [ -d node_modules ] || npm ci --silent; } && npm run e2e:attack -- --grep pagamento",
   "fix": ". ./lab/chain-lib.sh && cd shop && { [ -d node_modules ] || npm ci --silent; } && npm run e2e:fixed -- --grep pagamento",

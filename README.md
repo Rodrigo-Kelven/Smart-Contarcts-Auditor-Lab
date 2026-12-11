@@ -71,7 +71,7 @@ Todos os scripts, com opções, variáveis e o que esperar: **[docs/COMANDOS.md]
 | Painel do laboratório | `http://127.0.0.1:8787` | Blocos, transações decodificadas, alertas de ataque, mempool |
 | Wallet Lab | `http://127.0.0.1:8788` | Atacar contratos com o MetaMask |
 | **Dora** | `http://127.0.0.1:36000` | Explorador do **consenso** (slots, épocas, validadores) |
-| Loja vulnerável / corrigida | `:3001` / `:3002` | Aplicação web didática com falhas |
+| Loja (seletor vulnerável / corrigida) | `:3001` | Aplicação web didática, paga em ETH na tesouraria |
 | RPC da rede (MetaMask, `cast`) | `http://127.0.0.1:32003` | Chain id `3151908`, símbolo `ETH` |
 
 O Dora **não** lista transações: para ver o que seu ataque fez, use o painel (`:8787`) ou
@@ -102,7 +102,7 @@ O Dora **não** lista transações: para ver o que seu ataque fez, use o painel 
    ├─ deploy (Deploy.s.sol, DeployProtocol.s.sol) ──▶ contratos vulneráveis + corrigidos + tokens LTA/LTB
    │                                                     (endereços em broadcast/)
    ├─ MetaMask / Wallet Lab :8788 ──────────────────▶ você ataca com a sua wallet
-   ├─ painel :8787 · bots · mev · loja :3001/:3002 ──▶ observam e geram atividade na mesma rede
+   ├─ painel :8787 · bots · mev · loja :3001 ──▶ observam e geram atividade na mesma rede
    └─ forge test ───────────────────────────────────▶ provas em memória (não usam a rede)
 ```
 

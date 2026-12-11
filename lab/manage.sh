@@ -4,7 +4,7 @@
 #
 # Uso:  ./lab/manage.sh                 menu interativo
 #       ./lab/manage.sh status          estado de tudo
-#       ./lab/manage.sh start|stop <servico>   servicos: rede deploy dashboard bots bots-transfers loja-vulneravel loja-corrigida wallet-lab
+#       ./lab/manage.sh start|stop <servico>   servicos: rede deploy dashboard bots bots-transfers loja wallet-lab
 #       ./lab/manage.sh up | down       sobe tudo | derruba tudo e REMOVE a rede
 #       ./lab/manage.sh logs <servico>  ultimas linhas do log
 #       ./lab/manage.sh wallets [i]     lista as 20 contas e saldos (com i: mostra tambem a chave da conta i)
@@ -20,7 +20,7 @@ CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab"
 RUN="$CACHE/run"; mkdir -p "$RUN"
 # Conta #0 do laboratorio (chave PUBLICA da mnemonica Foundry; so serve nesta chain local).
 DEPLOYER_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-SERVICES=(rede deploy dashboard bots bots-transfers loja-vulneravel loja-corrigida wallet-lab)
+SERVICES=(rede deploy dashboard bots bots-transfers loja wallet-lab)
 DASH_URL="http://127.0.0.1:${DASH_PORT:-8787}"
 
 die() { echo "  [erro] $*"; return 1; }
@@ -71,7 +71,7 @@ start_svc() {
         TOKEN_A="$ta" TOKEN_B="$tb" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast --start-fresh >"$log" 2>&1 || { tail -15 "$log"; exit 1; }
         echo "  deploy concluido (TokenA $ta)." ) || return 1
       # painel, bots e loja leem os enderecos so ao iniciar: reinicia os que estavam no ar
-      for s in dashboard bots bots-transfers loja-vulneravel loja-corrigida wallet-lab; do
+      for s in dashboard bots bots-transfers loja wallet-lab; do
         pid_of "$s" >/dev/null && { echo "  reiniciando $s com os novos enderecos"; bg_stop "$s" >/dev/null; start_svc "$s"; }
       done ;;
     dashboard)
@@ -82,21 +82,20 @@ start_svc() {
       npm_ready bots || return 1
       local prof="" shop=""
       [ "$1" = bots-transfers ] && prof="PROFILE=transfers"
-      for m in corrigida:3002 vulneravel:3001; do # bots compram na loja que estiver com pagamento on-chain
-        [ "$(cat "$RUN/loja-${m%%:*}.pay" 2>/dev/null)" = chain ] && pid_of "loja-${m%%:*}" >/dev/null && { shop="SHOP_URL=http://127.0.0.1:${m##*:}"; break; }
-      done
+      # bots compram na loja (porta 3001) quando ela esta com pagamento on-chain
+      [ "$(cat "$RUN/loja.pay" 2>/dev/null)" = chain ] && pid_of loja >/dev/null && shop="SHOP_URL=http://127.0.0.1:3001"
       bg_start "$1" "$LOAD cd bots && $prof $shop QUIET=1 exec node index.js" ;;
-    loja-vulneravel|loja-corrigida)
-      local mode=vulnerable pay=mock; [ "$1" = loja-corrigida ] && mode=fixed
+    loja)
+      local pay=mock
       npm_ready shop || return 1
       deployed && pay=chain
       [ "$pay" = mock ] && echo "  (sem rede/deploy: pagamento simulado, so para as provas offline)"
-      echo "$pay" >"$RUN/$1.pay"
+      echo "$pay" >"$RUN/loja.pay"
       if [ "$pay" = chain ]; then
-        bg_start "$1" "$LOAD cd shop && SHOP_MODE=$mode SHOP_PAYMENT=chain DASHBOARD_URL=$DASH_URL exec node server.js"
+        bg_start loja "$LOAD cd shop && SHOP_PAYMENT=chain DASHBOARD_URL=$DASH_URL exec node server.js"
       else
-        bg_start "$1" "cd shop && SHOP_MODE=$mode SHOP_PAYMENT=mock exec node server.js"
-      fi && echo "  loja $mode: http://127.0.0.1:$([ $mode = fixed ] && echo 3002 || echo 3001)" ;;
+        bg_start loja "cd shop && SHOP_PAYMENT=mock exec node server.js"
+      fi && echo "  loja (vulneravel/corrigida pelo seletor da pagina): http://127.0.0.1:3001" ;;
     wallet-lab)
       deployed || die "precisa da rede e do deploy." || return 1
       bg_start wallet-lab "exec ./lab/wallet-lab.sh" && echo "  wallet lab: http://127.0.0.1:${WALLET_PORT:-8788}" ;;
@@ -112,7 +111,7 @@ stop_svc() {
       ./lab/chain-down.sh && rm -f "$CACHE/chain.env" "$MINE"
       [ -n "$cid" ] && rm -rf broadcast/*/"$cid" && echo "  rede removida (enclave e enderecos do deploy apagados)." ;;
     deploy) die "o deploy vive na chain: para refazer, remova a rede (stop rede) e suba de novo." ;;
-    dashboard|bots|bots-transfers|loja-vulneravel|loja-corrigida|wallet-lab) bg_stop "$1" ;;
+    dashboard|bots|bots-transfers|loja|wallet-lab|loja-vulneravel|loja-corrigida) bg_stop "$1" ;; # as duas ultimas: lojas antigas (migracao)
     *) die "servico desconhecido: $1 (use: ${SERVICES[*]})" ;;
   esac
 }
@@ -141,8 +140,8 @@ add_mine() { # grava o endereco (sem duplicar, ignorando maiusculas)
   grep -qix "$1" "$MINE" 2>/dev/null || echo "$1" >>"$MINE"
 }
 
-up_all() { for s in rede deploy dashboard bots loja-corrigida wallet-lab; do echo "==> $s"; start_svc "$s" || { echo "  interrompido em $s."; return 1; }; done; show_status; }
-down_all() { echo "==> removendo tudo"; stop_svc rede; for s in "${SERVICES[@]:2}"; do bg_stop "$s" >/dev/null; done; show_status; }
+up_all() { for s in rede deploy dashboard bots loja wallet-lab; do echo "==> $s"; start_svc "$s" || { echo "  interrompido em $s."; return 1; }; done; show_status; }
+down_all() { echo "==> removendo tudo"; stop_svc rede; for s in "${SERVICES[@]:2}" loja-vulneravel loja-corrigida; do bg_stop "$s" >/dev/null; done; show_status; }
 
 # ---- carteiras, fundos, contratos, testes ---------------------------------------
 need_net() { net_up || { echo "  precisa da rede no ar."; return 1; }; }
@@ -248,7 +247,7 @@ toggle_svc() {
 
 urls() {
   echo; echo "  Enderecos (abra no navegador):"
-  printf '    %-16s %s\n' "painel" "$DASH_URL" "loja vulneravel" "http://127.0.0.1:3001" "loja corrigida" "http://127.0.0.1:3002" "wallet lab" "http://127.0.0.1:${WALLET_PORT:-8788}"
+  printf '    %-16s %s\n' "painel" "$DASH_URL" "loja" "http://127.0.0.1:3001" "wallet lab" "http://127.0.0.1:${WALLET_PORT:-8788}"
   [ -n "$(env_get DORA_URL)" ] && printf '    %-16s %s  (so consenso: slots/epocas)\n' "dora" "$(env_get DORA_URL)"
   [ -n "$(env_get RPC_URL)" ] && printf '    %-16s %s  (MetaMask: chain id %s)\n' "rpc" "$(env_get RPC_URL)" "$(env_get CHAIN_ID)"
 }

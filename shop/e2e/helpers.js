@@ -19,24 +19,18 @@ export const fakeHash = () => `0x${randomBytes(32).toString('hex')}`;
 
 // ---- pagamento on-chain real (so fora do modo mock): contas #7 e #8 da mnemonica PUBLICA do lab
 export async function chainTools() {
-  const { chainClients, MNEMONIC } = await import('../app/chain.js');
-  const { createWalletClient, http, parseAbi, parseUnits } = await import('viem');
+  const { chainClients, MNEMONIC, DEPOSIT_SELECTOR } = await import('../app/chain.js');
+  const { createWalletClient, http } = await import('viem');
   const { mnemonicToAccount } = await import('viem/accounts');
   const c = chainClients();
-  const erc20 = parseAbi(['function transfer(address,uint256) returns (bool)', 'function mint(address,uint256)', 'function balanceOf(address) view returns (uint256)']);
   const buyer = mnemonicToAccount(MNEMONIC, { addressIndex: 8 });
   const other = mnemonicToAccount(MNEMONIC, { addressIndex: 7 }).address;
   const wallet = createWalletClient({ account: buyer, chain: c.chain, transport: http(c.rpcUrl) });
-  const wait = (hash) => c.pub.waitForTransactionReceipt({ hash });
-  const need = parseUnits('500', 18);
-  if ((await c.pub.readContract({ address: c.lta, abi: erc20, functionName: 'balanceOf', args: [buyer.address] })) < need) {
-    await wait(await wallet.writeContract({ address: c.lta, abi: erc20, functionName: 'mint', args: [buyer.address, need] })); // faucet livre do MockERC20
-  }
-  // transfere `amount` (unidades base) de LTA e devolve o hash ja confirmado
-  const transfer = async (to, amount) => {
-    const hash = await wallet.writeContract({ address: c.lta, abi: erc20, functionName: 'transfer', args: [to, amount] });
-    await wait(hash);
+  // envia `value` wei com a chamada deposit() para `to` e devolve o hash ja confirmado
+  const deposit = async (to, value) => {
+    const hash = await wallet.sendTransaction({ to, data: DEPOSIT_SELECTOR, value });
+    await c.pub.waitForTransactionReceipt({ hash });
     return hash;
   };
-  return { transfer, other, parseUnits, payer: buyer.address };
+  return { deposit, other, payer: buyer.address, treasuries: c.treasuries, pub: c.pub };
 }

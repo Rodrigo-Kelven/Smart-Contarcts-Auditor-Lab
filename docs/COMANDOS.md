@@ -65,8 +65,7 @@ chain id), gravado pelo `chain-up.sh`. As chaves vêm da **mnemônica pública d
 | `dashboard` | Painel ao vivo | `http://127.0.0.1:8787` |
 | `bots` | Bots com atividade aleatória completa | - |
 | `bots-transfers` | Bots só de transferências ETH/token | - |
-| `loja-vulneravel` | Loja didática com as falhas ligadas | `http://127.0.0.1:3001` |
-| `loja-corrigida` | Loja didática com as falhas corrigidas | `http://127.0.0.1:3002` |
+| `loja` | Loja didática única, paga em ETH na tesouraria; seletor de contratos vulneráveis/corrigidos na página | `http://127.0.0.1:3001` |
 
 **Detalhes que importam:**
 - `start deploy` detecta deploy **obsoleto** (a Kurtosis reaproveita o chain id; um `broadcast/`
@@ -277,8 +276,8 @@ A cada 15 s mostra bloco, txs ok/falhas, ações por tipo, reservas e a matriz d
 ## E. Loja didática (`shop/`)
 
 Delivery **fictício** em 127.0.0.1 com 4 falhas web plantadas (preço vindo do cliente, IDOR,
-pagamento on-chain não conferido, XSS refletido), em duas variantes: vulnerável (`:3001`) e corrigida (`:3002`).
-Sobe pelo `manage.sh` (`loja-vulneravel`, `loja-corrigida`). Provas antes/depois e detalhes:
+pagamento on-chain não conferido, XSS refletido), em dois modos escolhidos no seletor da página (`:3001`).
+Sobe pelo `manage.sh` (`loja`). Provas antes/depois e detalhes:
 [shop/README.md](../shop/README.md).
 
 ```bash

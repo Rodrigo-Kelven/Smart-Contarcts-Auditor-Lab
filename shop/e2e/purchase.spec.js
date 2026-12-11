@@ -1,6 +1,6 @@
 // Fase 1: compra normal pela interface (busca, carrinho, checkout, pagamento). Passa nas duas variantes.
 import { test, expect } from '@playwright/test';
-import { MOCK, chainTools, fakeHash } from './helpers.js';
+import { MOCK, fakeHash } from './helpers.js';
 
 test('compra normal: busca, carrinho, checkout e pagamento', async ({ page }) => {
   await page.goto('/');
@@ -10,18 +10,17 @@ test('compra normal: busca, carrinho, checkout e pagamento', async ({ page }) =>
   await page.locator('#results .add').first().click();
   await page.goto('/');
   await expect(page.locator('#cart li')).toHaveCount(1);
-  if (!MOCK) await page.fill('#payer', (await chainTools()).payer);
+  if (!MOCK) { // fluxo real: carteira gerada no navegador (faucet), assina deposit() e a loja confere on-chain
+    await page.click('#gen-wallet');
+    await expect(page.locator('#acct')).toContainText('0x');
+    await expect(page.locator('#bal')).not.toHaveText('-');
+  }
   await page.click('#checkout');
   await expect(page.locator('#order-id')).not.toBeEmpty();
-
-  let hash;
-  if (MOCK) hash = fakeHash();
-  else {
-    const t = await chainTools();
-    const [payTo, amount] = [await page.locator('#pay-to').textContent(), await page.locator('#amount').textContent()];
-    hash = await t.transfer(payTo, t.parseUnits(amount, 18));
-  }
-  await page.fill('#txhash', hash);
-  await page.click('#pay');
-  await expect(page.locator('#status')).toHaveText('Pedido pago');
+  if (MOCK) {
+    await page.locator('details summary').click();
+    await page.fill('#txhash', fakeHash());
+    await page.click('#pay-manual');
+  } else await page.click('#pay');
+  await expect(page.locator('#status')).toHaveText('Pedido pago', { timeout: 60_000 });
 });

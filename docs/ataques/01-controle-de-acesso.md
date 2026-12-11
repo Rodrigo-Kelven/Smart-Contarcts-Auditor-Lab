@@ -44,6 +44,23 @@ forge test --match-contract UnprotectedTreasuryTest -vvvv
 2. Chame `withdrawAll()` no contrato vulnerável: o saldo da tesouraria vai a 0.
 3. Chame no corrigido: a transação falha com `OwnableUnauthorizedAccount`.
 
+## Replicar à mão (terminal)
+Sem MetaMask: informe sua wallet e o endereço do contrato, e o script chama
+`withdrawAll()` por você, mostrando o saldo antes/depois.
+```bash
+./lab/exploit-manual.sh <chave-ou-endereco-da-sua-wallet> <endereco-do-UnprotectedTreasury>
+```
+- O 1º argumento aceita a **chave privada** direto, ou o **endereço** de uma das 20
+  contas de teste do laboratório (a chave é resolvida sozinha — `key_of`, de
+  `lab/chain-lib.sh`). Para um endereço de fora do laboratório isso não funciona: não
+  existe forma de derivar a chave privada só a partir do endereço (é um cálculo
+  criptográfico de via única; é exatamente por isso que uma wallet é segura).
+- Contra o **vulnerável**: saldo do contrato vai a 0, saldo da sua wallet sobe (código 0).
+- Contra o **`UnprotectedTreasuryFixed`**: reverte com `OwnableUnauthorizedAccount` (código 1).
+- Sem argumentos, o script pergunta a chave/endereço e o endereço do contrato na hora;
+  também é o comando
+  usado pelo atalho `l) ao vivo` do menu (`./lab/menu.sh`, cenário `controle_acesso`).
+
 ## Correção
 `Ownable` do OpenZeppelin + modifier `onlyOwner`. Ele compara `msg.sender` (quem chamou agora)
 com `owner()` (o dono gravado) e reverte se forem diferentes.

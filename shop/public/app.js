@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const api = (path, body) => fetch(path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined).then(async (r) => ({ ok: r.ok, data: await r.json() }));
 let orderId = null;
+let order = null;     // ultimo pedido criado (payTo, totalWei)
+const eth = (units) => (units / 100).toFixed(2); // 1 unidade do catalogo = 0.01 ETH
 let catalog = [];     // restaurantes (com pratos)
 let activeCat = 'todos';
 
@@ -29,10 +31,10 @@ async function refreshCart() {
     minus.onclick = () => setQty(i.id, i.qty - 1); plus.onclick = () => setQty(i.id, i.qty + 1);
     return el('li', {}, el('img', { src: `/img/${i.id}.svg`, alt: '' }),
       el('div', {}, el('div', { textContent: i.name }), el('span', { className: 'qty' }, minus, el('b', { textContent: String(i.qty) }), plus)),
-      el('div', { className: 'line-price', textContent: `${i.price * i.qty} LTA` }));
+      el('div', { className: 'line-price', textContent: `${eth(i.price * i.qty)} ETH` }));
   });
   $('cart').replaceChildren(...(items.length ? items : [el('p', { className: 'cart-empty', textContent: 'Seu carrinho está vazio.' })]));
-  $('cart-total').textContent = data.total;
+  $('cart-total').textContent = eth(data.total);
 }
 async function add(dishId) {
   const { ok, data } = await api('/api/cart', { dishId, qty: 1 });
@@ -45,7 +47,7 @@ document.addEventListener('click', (e) => { if (e.target.classList?.contains('ad
 function dishCard(d) {
   const b = el('button', { className: 'add', textContent: 'Adicionar' }); b.dataset.id = d.id;
   return el('li', { className: 'dish' }, el('img', { src: `/img/${d.id}.svg`, alt: d.name, loading: 'lazy' }),
-    el('div', { className: 'body' }, el('b', { textContent: d.name }), el('span', { className: 'desc', textContent: d.desc }), el('span', { className: 'price', textContent: `${d.price} LTA` })), b);
+    el('div', { className: 'body' }, el('b', { textContent: d.name }), el('span', { className: 'desc', textContent: d.desc }), el('span', { className: 'price', textContent: `${eth(d.price)} ETH` })), b);
 }
 function renderMenu() {
   const q = ($('q')?.value ?? '').trim().toLowerCase();
@@ -67,7 +69,7 @@ async function renderOrders() {
   if (!$('orders')) return;
   const { data } = await api('/api/my-orders');
   $('orders').replaceChildren(...(data.length
-    ? data.map((o) => el('li', {}, el('span', { textContent: `#${o.id} · ${o.total} LTA` }), el('span', { className: `tag ${o.status === 'pago' ? 'pago' : ''}`, textContent: o.status === 'pago' ? 'pago' : 'aguardando' })))
+    ? data.map((o) => el('li', {}, el('span', { textContent: `#${o.id} · ${eth(o.total)} ETH` }), el('span', { className: `tag ${o.status === 'pago' ? 'pago' : ''}`, textContent: o.status === 'pago' ? 'pago' : 'aguardando' })))
     : [el('li', { textContent: 'Nenhum pedido ainda.' })]));
 }
 function track() { // acompanhamento SIMULADO: so anima as etapas no navegador
@@ -87,21 +89,108 @@ if ($('menu')) {
   });
   $('q').addEventListener('input', renderMenu); // filtra enquanto digita; Enter/Buscar abre /search
   $('checkout').onclick = async () => {
-    const { ok, data } = await api('/api/checkout', { payer: $('payer').value.trim() || undefined });
+    if (cfg.payment === 'chain' && !wallet) { toast('Conecte uma carteira antes de finalizar'); return; }
+    const { ok, data } = await api('/api/checkout', { payer: wallet?.address });
     $('payment').hidden = false;
     if (!ok) { $('status').className = 'err'; $('status').textContent = data.error; return; }
-    orderId = data.orderId;
-    $('order-id').textContent = data.orderId; $('amount').textContent = data.total;
-    $('pay-to').textContent = data.payTo; $('token').textContent = data.token ?? '(modo mock)';
+    order = data; orderId = data.orderId;
+    $('order-id').textContent = data.orderId; $('amount').textContent = data.totalEth;
+    $('pay-to').textContent = data.payTo ?? '(modo mock)';
     $('status').className = ''; $('status').textContent = ''; $('tracker').hidden = true; $('tracker-note').hidden = true;
     toast(`Pedido #${data.orderId} criado`); refreshCart(); renderOrders();
   };
-  $('pay').onclick = async () => {
-    const { ok, data } = await api(`/api/orders/${orderId}/pay`, { txHash: $('txhash').value.trim() });
+  const submitHash = async (txHash) => {
+    const { ok, data } = await api(`/api/orders/${orderId}/pay`, { txHash });
     $('status').className = ok ? 'ok' : 'err';
     $('status').textContent = ok ? 'Pedido pago' : `Falhou: ${data.error}`;
-    if (ok) { toast('Pagamento confirmado 🎉'); track(); renderOrders(); }
+    if (ok) { toast('Pagamento confirmado 🎉'); track(); renderOrders(); refreshTreasury(); }
+  };
+  $('pay-manual').onclick = () => submitHash($('txhash').value.trim());
+  $('pay').onclick = async () => {
+    if (!order?.payTo || !wallet) { toast('Crie o pedido e conecte uma carteira'); return; }
+    try {
+      $('status').className = ''; $('status').textContent = 'Assine a transação na carteira…';
+      const hash = await wallet.send({ to: order.payTo, data: DEPOSIT, value: '0x' + BigInt(order.totalWei).toString(16) });
+      $('status').textContent = 'Aguardando o bloco…'; await waitReceipt(hash);
+      await submitHash(hash); refreshBalance();
+    } catch (e) { $('status').className = 'err'; $('status').textContent = `Cancelado/erro: ${e.message}`; }
   };
   renderOrders();
 }
 refreshCart();
+
+// ---- carteira (MetaMask ou gerada no navegador), modo e tesouraria
+const DEPOSIT = '0xd0e30db0', WITHDRAW_ALL = '0x853828b6';
+let cfg = { payment: 'mock', mode: 'fixed' }, wallet = null;
+const fmtEth = (wei) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toString();
+const short = (a) => `${a.slice(0, 8)}…${a.slice(-6)}`;
+// Leituras sempre pelo proxy da loja (sem CORS); assinatura fica na carteira.
+const rpc = async (method, params = []) => {
+  const j = await (await fetch('/api/rpc', { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+  if (j.error) throw new Error(j.error.message);
+  return j.result;
+};
+function log(msg, cls = '') { const l = $('log'); if (l) l.prepend(el('div', { className: cls, textContent: `[${new Date().toLocaleTimeString()}] ${msg}` })); }
+async function waitReceipt(hash) {
+  for (let i = 0; i < 40; i++) {
+    const r = await rpc('eth_getTransactionReceipt', [hash]);
+    if (r) { log(`Tx ${r.status === '0x1' ? 'SUCESSO' : 'REVERTIDA'} (bloco ${parseInt(r.blockNumber, 16)})`, r.status === '0x1' ? 'ok' : 'err'); return r; }
+    await new Promise((ok) => setTimeout(ok, 1500));
+  }
+  throw new Error('sem recibo ainda; confira no Dora');
+}
+async function refreshBalance() { if (wallet) $('bal').textContent = fmtEth(await rpc('eth_getBalance', [wallet.address, 'latest'])); }
+async function refreshTreasury() {
+  if (!$('row-vulnerable') || cfg.payment !== 'chain') return;
+  const t = await (await fetch('/api/treasury')).json();
+  for (const [k, name] of [['vulnerable', 'UnprotectedTreasury'], ['fixed', 'UnprotectedTreasuryFixed']]) {
+    const row = $('row-' + k), x = t[k];
+    const mine = wallet && x.owner.toLowerCase() === wallet.address.toLowerCase() ? ' (você)' : '';
+    row.replaceChildren(...[`${k === cfg.mode ? '▶ ' : ''}${name}`, short(x.owner) + mine, x.balanceEth].map((c) => el('td', { textContent: c })));
+  }
+}
+function setWallet(w) { wallet = w; $('acct').textContent = w.address; refreshBalance().catch(() => {}); refreshTreasury(); log(`Carteira: ${w.address}`, 'ok'); }
+async function connectMM() {
+  if (!window.ethereum) return toast('MetaMask não encontrado neste navegador');
+  const chainId = '0x' + cfg.chainId.toString(16);
+  // Sempre re-adiciona: a porta do RPC muda quando a rede e recriada (evita "Internal JSON-RPC error").
+  try { await window.ethereum.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: 'Lab Real', rpcUrls: [cfg.rpc], nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 } }] }); }
+  catch (e) { log(`Não deu para atualizar a rede (${e.message}). No MetaMask: Redes → "Lab Real" → excluir, e conecte de novo.`, 'err'); }
+  await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
+  const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  setWallet({ kind: 'mm', address, send: (tx) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: address, ...tx }] }) });
+}
+async function useGenerated() {
+  const saved = sessionStorage.getItem('genkey'); // so nesta aba; chave de laboratorio, sem valor real
+  const w = saved ? new ethers.Wallet(saved) : ethers.Wallet.createRandom();
+  sessionStorage.setItem('genkey', w.privateKey);
+  const provider = new ethers.JsonRpcProvider(`${location.origin}/api/rpc`, Number(cfg.chainId), { staticNetwork: true, batchMaxCount: 1 });
+  const signer = w.connect(provider);
+  const { data } = await api('/api/faucet', { address: w.address });
+  log(data.funded ? 'Faucet: +5 ETH' : 'Faucet: já tem saldo');
+  setWallet({ kind: 'gen', address: w.address, send: async (tx) => (await signer.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ?? 0, gasLimit: tx.gas ?? 200000 })).hash });
+}
+async function attack() {
+  if (!wallet) return toast('Conecte uma carteira');
+  const to = cfg.treasuries[cfg.mode];
+  try {
+    log(`Simulando withdrawAll() em ${cfg.mode === 'vulnerable' ? 'UnprotectedTreasury' : 'UnprotectedTreasuryFixed'} (eth_call)…`);
+    try { await rpc('eth_call', [{ from: wallet.address, to, data: WITHDRAW_ALL }, 'latest']); log('Simulação: passaria.', 'ok'); }
+    catch (e) { log(`Simulação: REVERTE (${e.message})`, 'err'); }
+    // gas fixo: mesmo se reverter, a tx e minerada e o fracasso aparece no explorador
+    const hash = await wallet.send({ to, data: WITHDRAW_ALL, gas: '0x30d40' });
+    log(`Tx enviada: ${hash}`); await waitReceipt(hash);
+  } catch (e) { log(`Cancelado/erro: ${e.message}`, 'err'); }
+  refreshBalance().catch(() => {}); refreshTreasury();
+}
+if ($('connect-mm')) {
+  fetch('/api/config').then((r) => r.json()).then((c) => {
+    cfg = c; $('mode').value = c.mode;
+    if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
+    refreshTreasury(); setInterval(() => { refreshTreasury().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
+  });
+  $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); };
+  $('connect-mm').onclick = () => connectMM().catch((e) => toast(e.message));
+  $('gen-wallet').onclick = () => useGenerated().catch((e) => toast(e.message));
+  $('attack').onclick = attack;
+}

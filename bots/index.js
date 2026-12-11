@@ -268,7 +268,7 @@ const actions = [
 ];
 if (PROFILE === 'transfers') actions.splice(2); // so 'eth' e 'token' (as duas primeiras)
 else {
-  // Cliente da loja fictícia (peso 0 sem SHOP_URL): carrinho -> checkout -> transfere LTA -> informa o txHash.
+  // Cliente da loja ficticia (peso 0 sem SHOP_URL): carrinho -> checkout -> deposit() de ETH na tesouraria -> informa o txHash.
   actions.push([SHOP_WEIGHT, 'shop', async (b) => {
     const jar = (b.shopCookie ??= {});
     const call = async (path, body) => {
@@ -278,12 +278,11 @@ else {
     };
     const dish = pick(['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
     await call('/api/cart', { dishId: dish, qty: 1 });
+    await call('/api/mode', { mode: 'fixed' }); // bots sao clientes legitimos: pagam na tesouraria corrigida
     const { ok, data: o } = await call('/api/checkout', { payer: b.address });
-    if (!ok || !o.token) return; // sem token = loja em modo mock (nao ha o que pagar na chain)
-    const v = parseUnits(String(o.total), 18);
-    await ensure(b, tokenA, v);
+    if (!ok || !o.payTo) return; // sem payTo = loja em modo mock (nao ha o que pagar na chain)
     let hash;
-    await run(b, 'shop', `paga pedido #${o.orderId} da loja (${o.total} LTA)`, async () => (hash = await send(b, o.token, erc20, 'transfer', [o.payTo, v])));
+    await run(b, 'shop', `paga pedido #${o.orderId} da loja (${o.totalEth} ETH)`, async () => (hash = await b.wallet.sendTransaction({ to: o.payTo, data: '0xd0e30db0', value: BigInt(o.totalWei) })));
     if (hash) await call(`/api/orders/${o.orderId}/pay`, { txHash: hash });
   }]);
 }
