@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEventLogs, parseUnits } from 'viem';
-import { dishes, restaurants } from './data.js';
+import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
 import { chainClients, shopAddress, transferEvent } from './chain.js';
 
@@ -39,6 +39,14 @@ export function createShop({ mode, payment, dashboardUrl }) {
       && l.args.from.toLowerCase() === order.payer); // fixed: so conta quem pagou o pedido (vulnerable nem chega aqui)
   }
 
+  // Ilustracoes SVG geradas no servidor a partir do catalogo (ids validados; sem arquivos externos).
+  const art = (emoji, hue, label = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},85%,64%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},75%,38%)"/></linearGradient></defs><rect width="400" height="260" fill="url(#g)"/><circle cx="70" cy="50" r="90" fill="#fff" opacity=".10"/><circle cx="350" cy="230" r="120" fill="#fff" opacity=".10"/><text x="200" y="${label ? 140 : 160}" font-size="${label ? 96 : 120}" text-anchor="middle">${emoji}</text>${label ? `<text x="200" y="215" font-size="26" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif">${esc(label)}</text>` : ''}</svg>`;
+  const image = (id) => {
+    const d = dishes.find((x) => x.id === id); if (d) return art(d.emoji, d.hue);
+    const r = restaurants.find((x) => x.id === id); if (r) return art(categories.find((c) => c.id === r.category).emoji, r.hue, r.name);
+    return null;
+  };
+
   const cartTotal = (cart) => Object.entries(cart).reduce((s, [id, q]) => s + dishes.find((d) => d.id === id).price * q, 0);
 
   async function handle(req, res, sid) {
@@ -51,9 +59,14 @@ export function createShop({ mode, payment, dashboardUrl }) {
     });
     const p = url.pathname;
 
-    if (req.method === 'GET' && (p === '/' || p === '/app.js')) {
-      return send(200, readFileSync(join(PUBLIC, p === '/' ? 'index.html' : 'app.js'), 'utf8'), p === '/' ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8');
+    const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+    if (req.method === 'GET' && files[p]) return send(200, readFileSync(join(PUBLIC, files[p][0]), 'utf8'), files[p][1]);
+    const img = p.match(/^\/img\/([a-z0-9]+)\.svg$/);
+    if (req.method === 'GET' && img) {
+      const svg = image(img[1]);
+      return svg ? (res.setHeader('Cache-Control', 'public, max-age=3600'), send(200, svg, 'image/svg+xml')) : send(404, { error: 'imagem nao encontrada' });
     }
+    if (req.method === 'GET' && p === '/api/categories') return send(200, categories);
     if (req.method === 'GET' && p === '/api/restaurants') return send(200, restaurants);
 
     // ---- busca (renderizada no servidor)
@@ -63,10 +76,10 @@ export function createShop({ mode, payment, dashboardUrl }) {
       // FALHA 4 (XSS refletido, OWASP A03): na vulneravel o termo vai CRU para o HTML.
       // Na fixed: escapado + CSP que bloqueia script inline (defesa em profundidade).
       const shown = MODE === 'vulnerable' ? q : esc(q);
-      const li = hits.map((d) => `<li>${esc(d.name)} (${esc(d.restaurant)}) - ${d.price} LTA <button class="add" data-id="${d.id}">Adicionar</button></li>`).join('');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (MODE === 'fixed') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; object-src 'none'");
-      return send(200, `<!doctype html><meta charset="utf-8"><title>Busca</title><h1>Resultados para: ${shown}</h1><ul id="results">${li || '<li>nada encontrado</li>'}</ul><p><a href="/">Voltar a loja</a></p><script src="/app.js"></script>`, 'text/html; charset=utf-8');
+      const cards = hits.map((d) => `<li class="card"><img class="thumb" src="/img/${d.id}.svg" alt="${esc(d.name)}" width="120" height="78"><div class="card-body"><b>${esc(d.name)}</b><small>${esc(d.restaurant)}</small><span class="price">${d.price} LTA</span></div><button class="add" data-id="${d.id}">Adicionar</button></li>`).join('');
+      return send(200, `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Busca - Delivery Lab</title><link rel="stylesheet" href="/style.css"><body class="search-page"><header class="topbar"><a class="brand" href="/">🛵 Delivery Lab</a><a class="back" href="/">← Voltar à loja</a></header><main class="container"><h1>Resultados para: ${shown}</h1><ul id="results" class="results">${cards || '<li class="empty">Nada encontrado. Tente "pizza", "sushi" ou "burger".</li>'}</ul></main><div id="toasts" aria-live="polite"></div><script src="/app.js"></script></body></html>`, 'text/html; charset=utf-8');
     }
 
     // ---- carrinho (por sessao)
@@ -79,6 +92,15 @@ export function createShop({ mode, payment, dashboardUrl }) {
       if (!dishes.some((d) => d.id === dishId) || !Number.isInteger(qty) || qty < 1 || qty > 20) return send(400, { error: 'item invalido' });
       const cart = carts.get(sid) ?? {};
       cart[dishId] = (cart[dishId] ?? 0) + qty;
+      carts.set(sid, cart);
+      return send(200, { ok: true });
+    }
+
+    if (req.method === 'POST' && p === '/api/cart/set') {
+      const { dishId, qty } = await readBody();
+      if (!dishes.some((d) => d.id === dishId) || !Number.isInteger(qty) || qty < 0 || qty > 20) return send(400, { error: 'item invalido' });
+      const cart = carts.get(sid) ?? {};
+      if (qty === 0) delete cart[dishId]; else cart[dishId] = qty;
       carts.set(sid, cart);
       return send(200, { ok: true });
     }
@@ -102,6 +124,9 @@ export function createShop({ mode, payment, dashboardUrl }) {
     }
 
     // ---- pedidos
+    if (req.method === 'GET' && p === '/api/my-orders') {
+      return send(200, [...orders.values()].filter((o) => o.sid === sid).reverse().map((o) => ({ id: o.id, total: o.total, status: o.status, items: o.items })));
+    }
     const m = p.match(/^\/orders\/(\d+)$/);
     if (req.method === 'GET' && m) {
       const o = orders.get(m[1]);
