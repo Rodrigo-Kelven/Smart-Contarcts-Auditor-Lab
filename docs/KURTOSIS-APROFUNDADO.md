@@ -1,5 +1,8 @@
 # Kurtosis e a rede do laboratório: guia aprofundado
 
+> **Primeira vez aqui?** Leia antes o [guia simples](KURTOSIS.md) (o que é o Kurtosis, o que
+> sobe, o que é o Dora e onde ver cada coisa). Este documento é a referência técnica.
+
 Este documento explica **o que é o Kurtosis**, **o que exatamente sobe quando você roda
 `./lab/chain-up.sh`** (contêiner por contêiner), como as peças conversam entre si e como o
 restante do laboratório (scripts, bots, painel, contratos) se pluga nessa rede.

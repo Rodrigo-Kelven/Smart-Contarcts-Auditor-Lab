@@ -7,8 +7,9 @@ Foi escolhida no lugar de um dev node de nó único (como a Anvil) porque este n
 consenso, validadores nem disputa por posição no bloco: justamente o que uma auditoria
 precisa enxergar (validação, finalização, MEV).
 
-Quer entender cada contêiner, as portas e a arquitetura completa? Veja
-[KURTOSIS.md](KURTOSIS.md).
+Primeira vez com Kurtosis? Leia o guia simples em [KURTOSIS.md](KURTOSIS.md). Quer cada
+contêiner, as portas e a arquitetura completa? Veja [KURTOSIS-APROFUNDADO.md](KURTOSIS-APROFUNDADO.md).
+Todos os comandos explicados: [COMANDOS.md](COMANDOS.md). MetaMask e moedas: [WALLET.md](WALLET.md).
 
 | | Dev node de nó único | Esta rede (Kurtosis) |
 |---|---|---|
