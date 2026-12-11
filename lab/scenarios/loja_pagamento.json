@@ -1,0 +1,10 @@
+{
+  "id": "loja_pagamento",
+  "title": "Loja: pagamento on-chain em LTA nao conferido (A04/A08)",
+  "segment": "shop",
+  "attack": ". ./lab/chain-lib.sh && cd shop && { [ -d node_modules ] || npm ci --silent; } && npm run e2e:attack -- --grep pagamento",
+  "fix": ". ./lab/chain-lib.sh && cd shop && { [ -d node_modules ] || npm ci --silent; } && npm run e2e:fixed -- --grep pagamento",
+  "verify": ". ./lab/chain-lib.sh && cd shop && { [ -d node_modules ] || npm ci --silent; } && npm run e2e:attack -- --grep pagamento && npm run e2e:fixed -- --grep pagamento",
+  "doc": "shop/README.md",
+  "needs_network": true
+}

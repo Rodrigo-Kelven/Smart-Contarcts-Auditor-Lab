@@ -1,0 +1,9 @@
+{
+  "id": "loja_xss",
+  "title": "Loja: XSS refletido na busca (A03)",
+  "segment": "shop",
+  "attack": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep xss",
+  "fix": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:fixed -- --grep xss",
+  "verify": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep xss && npm run e2e:fixed -- --grep xss",
+  "doc": "shop/README.md"
+}

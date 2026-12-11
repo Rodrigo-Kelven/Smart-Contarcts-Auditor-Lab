@@ -1,0 +1,9 @@
+{
+  "id": "loja_idor",
+  "title": "Loja: IDOR em GET /orders/:id (A01)",
+  "segment": "shop",
+  "attack": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep idor",
+  "fix": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:fixed -- --grep idor",
+  "verify": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep idor && npm run e2e:fixed -- --grep idor",
+  "doc": "shop/README.md"
+}

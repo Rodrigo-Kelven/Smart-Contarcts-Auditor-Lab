@@ -1,0 +1,9 @@
+{
+  "id": "loja_preco_cliente",
+  "title": "Loja: preco/total vindo do cliente (A04)",
+  "segment": "shop",
+  "attack": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep preco",
+  "fix": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:fixed -- --grep preco",
+  "verify": "cd shop && { [ -d node_modules ] || npm ci --silent; } && export SHOP_PAYMENT=mock && npm run e2e:attack -- --grep preco && npm run e2e:fixed -- --grep preco",
+  "doc": "shop/README.md"
+}
