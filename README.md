@@ -332,6 +332,20 @@ ROUTER=fixed ./lab/mev.sh    # vítima no roteador CORRIGIDO (a troca reverte, a
 
 Detalhes e resultados de referência em [docs/REDE-REAL.md](docs/REDE-REAL.md).
 
+## Menu unificado (`lab/menu.sh`)
+
+Um ponto de entrada para os cenários de `lab/scenarios/*.json`, agrupados por segmento
+(`contracts`, `defi`, `network`, `shop`). Para cada cenário: atacar, corrigir, retestar,
+ciclo completo (resumo PASS/FAIL) e execução ao vivo; mais atalhos para campaign, mev, bots,
+dashboard e `chaos.sh status`. Cenários forge rodam offline; os de `network`
+(`needs_network: true`) exigem a rede e o menu recusa se ela não responder.
+
+```bash
+./lab/menu.sh                        # interativo (Ctrl+D sai)
+./lab/menu.sh --list                 # id, segmento, título
+./lab/menu.sh --run reentrancia full # passos: attack | fix | verify | full | live
+```
+
 ## Painel ao vivo (`lab/dashboard.sh`)
 
 Painel web **somente leitura** para acompanhar a chain local. Em outro terminal,

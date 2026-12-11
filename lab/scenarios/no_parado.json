@@ -1,0 +1,11 @@
+{
+  "id": "no_parado",
+  "title": "No parado (resiliencia: 1 de 3 nos fora)",
+  "segment": "network",
+  "needs_network": true,
+  "attack": "./lab/chaos.sh stop-node el-2-geth-lighthouse",
+  "fix": "./lab/chaos.sh start-node el-2-geth-lighthouse",
+  "verify": "./lab/chaos.sh status",
+  "doc": "docs/superpowers/plans/2026-12-11-roadmap-5-features.md",
+  "live": "./lab/chaos.sh status"
+}
