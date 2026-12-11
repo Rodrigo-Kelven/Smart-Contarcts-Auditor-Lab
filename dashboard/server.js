@@ -129,19 +129,26 @@ function decodeTx(tx) {
   } catch { return { kind: 'Chamada de contrato', fn: null, args: [] }; }
 }
 
+// Heuristica de sanduiche sobre swaps em ordem de execucao: A compra X->Y, vitima X->Y, A faz Y->X.
+// Serve para blocos (detect) e para o mempool (ordem estimada). Devolve [a, vitima, b] ou null.
+function findSandwich(swaps) {
+  for (let i = 0; i < swaps.length; i++) {
+    for (let k = i + 2; k < swaps.length; k++) {
+      const [a, v, b] = [swaps[i], swaps[i + 1], swaps[k]];
+      if (a.from === b.from && a.from !== v.from && a.args[2] === v.args[2] && a.args[2] === b.args[3]) return [a, v, b];
+    }
+  }
+  return null;
+}
+
 // Heuristicas por padrao de transacao: servem para a demonstracao, nao substituem uma analise real.
 function detect(block, txs) {
   const n = Number(block.number);
   // 1) sanduiche: A compra X->Y, vitima X->Y, A faz Y->X, tudo no mesmo bloco
-  const swaps = txs.filter((t) => t.fn === 'swapExactTokensForTokens' && t.status === 'success');
-  outer: for (let i = 0; i < swaps.length; i++) {
-    for (let k = i + 2; k < swaps.length; k++) {
-      const [a, v, b] = [swaps[i], swaps[i + 1], swaps[k]];
-      if (a.from === b.from && a.from !== v.from && a.args[2] === v.args[2] && a.args[2] === b.args[3]) {
-        alert({ severity: 'alta', type: 'Sanduiche (MEV)', block: n, tx: v.hash, title: 'Possivel sanduiche', detail: `${label(a.from) ?? a.from} comprou antes e vendeu depois da troca de ${label(v.from) ?? v.from} no mesmo bloco.` });
-        break outer;
-      }
-    }
+  const sw = findSandwich(txs.filter((t) => t.fn === 'swapExactTokensForTokens' && t.status === 'success'));
+  if (sw) {
+    const [a, v] = sw;
+    alert({ severity: 'alta', type: 'Sanduiche (MEV)', block: n, tx: v.hash, title: 'Possivel sanduiche', detail: `${label(a.from) ?? a.from} comprou antes e vendeu depois da troca de ${label(v.from) ?? v.from} no mesmo bloco.` });
   }
   for (const t of txs) {
     // 2) reentrancia: varios Withdrawn do mesmo contrato numa unica tx
@@ -203,6 +210,59 @@ async function processBlock(number) {
   push(hist.blocks, b);
   for (const t of view.toReversed()) push(hist.txs, t);
   send('block', { block: b, txs: view });
+}
+
+// ---------------------------------------------------------------- mempool (somente leitura)
+let lastPool = { time: 0, source: null, txs: [], pairs: [] };
+const firstSeen = new Map(); // hash -> ms em que o painel viu a tx pela primeira vez
+const gwei = (w) => (w == null ? null : Number(w) / 1e9);
+async function fetchPending() {
+  try { // geth: txpool_content = { pending: {addr: {nonce: tx}}, queued: {...} }
+    const c = await pub.request({ method: 'txpool_content' });
+    const out = [];
+    for (const [pool, byAddr] of Object.entries(c))
+      for (const byNonce of Object.values(byAddr)) for (const tx of Object.values(byNonce)) out.push({ tx, queued: pool === 'queued' });
+    return { source: 'txpool_content', list: out };
+  } catch { // sem o namespace txpool: bloco 'pending'
+    const b = await pub.getBlock({ blockTag: 'pending', includeTransactions: true });
+    return { source: 'bloco pending', list: b.transactions.map((tx) => ({ tx, queued: false })) };
+  }
+}
+async function pollMempool() {
+  try {
+    const { source, list } = await fetchPending();
+    const base = (await pub.getBlock()).baseFeePerGas ?? 0n;
+    const now = Date.now(); const live = new Set();
+    const txs = list.map(({ tx, queued }) => {
+      live.add(tx.hash); if (!firstSeen.has(tx.hash)) firstSeen.set(tx.hash, now);
+      const price = BigInt(tx.gasPrice ?? tx.maxFeePerGas ?? 0); const max = tx.maxFeePerGas != null ? BigInt(tx.maxFeePerGas) : null;
+      const tip = tx.maxPriorityFeePerGas != null ? BigInt(tx.maxPriorityFeePerGas) : (price > base ? price - base : 0n);
+      const d = decodeTx(tx);
+      return {
+        hash: tx.hash, from: tx.from.toLowerCase(), to: tx.to?.toLowerCase() ?? null, nonce: Number(BigInt(tx.nonce)), queued,
+        kind: d.kind, fn: d.fn, args: d.args.map((a) => (typeof a === 'string' ? a.toLowerCase() : a)),
+        gasPrice: gwei(price), maxFee: gwei(max), priorityFee: gwei(tip), firstSeen: firstSeen.get(tx.hash),
+      };
+    });
+    for (const h of firstSeen.keys()) if (!live.has(h)) firstSeen.delete(h);
+    // ordem estimada de execucao: maior gorjeta primeiro, mesmo remetente por nonce
+    // ponytail: aproximacao, o builder real pode ordenar diferente (bundles/MEV-Boost); sem simulacao.
+    txs.sort((x, y) => y.priorityFee - x.priorityFee || (x.from === y.from ? x.nonce - y.nonce : 0));
+    const pairs = [];
+    const swaps = txs.filter((t) => t.fn === 'swapExactTokensForTokens' && !t.queued);
+    const sw = findSandwich(swaps);
+    if (sw) {
+      const [a, v, b] = sw;
+      for (const t of [a, v, b]) t.sandwich = t === v ? 'vitima' : t === a ? 'front-run' : 'back-run';
+      pairs.push({ attacker: label(a.from) ?? a.from, victim: label(v.from) ?? v.from, front: a.hash, victim_tx: v.hash, back: b.hash });
+    }
+    const view = txs.map((t) => ({ ...t, args: undefined, from: label(t.from) ?? t.from, to: label(t.to) ?? t.to }));
+    const sig = view.map((t) => t.hash + (t.sandwich ?? '')).join();
+    if (sig !== lastPool.sig || source !== lastPool.source) {
+      lastPool = { time: now, source, txs: view, pairs, sig };
+      send('mempool', lastPool);
+    }
+  } catch { /* RPC fora do ar: o tick() ja informa */ }
 }
 
 // ---------------------------------------------------------------- consenso real (Beacon API)
@@ -297,7 +357,7 @@ function campaign() {
 createServer((req, res) => {
   if (req.url === '/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write(`event: hello\ndata: ${json({ ...hist, state: lastState, chainId: CHAIN_ID })}\n\n`);
+    res.write(`event: hello\ndata: ${json({ ...hist, state: lastState, mempool: lastPool, chainId: CHAIN_ID })}\n\n`);
     clients.add(res);
     req.on('close', () => clients.delete(res));
   } else if (req.url === '/api/campaign') {
@@ -318,5 +378,6 @@ createServer((req, res) => {
 }).listen(PORT, '127.0.0.1', () => console.log(`Painel em http://127.0.0.1:${PORT}  (chain ${RPC_URL})`));
 
 setInterval(tick, 1000);
+setInterval(pollMempool, 1000);
 setInterval(stateLoop, 2000);
 setInterval(() => send('ping', {}), 15000);

@@ -346,6 +346,12 @@ transações decodificadas (swaps, liquidez, empréstimos, vaults, transferênci
 reverts), estado do nó, reservas da pool, caixa/dívida dos mercados, vaults e o
 último relatório da campanha.
 
+- **Mempool** (aba "Mempool"): a cada ~1 s lê `txpool_content` (geth; sem ele, o bloco
+  `pending`) e mostra as transações pendentes ordenadas por gorjeta, com tipo decodificado,
+  gas price/max fee, gorjeta e idade; swaps ficam destacados. Reaproveita a heurística de
+  sanduíche para marcar front-run/back-run pendentes em volta de uma vítima (ordem estimada
+  por gorjeta, aproximação). Evento SSE `mempool`, também enviado no `hello`.
+
 - **Alertas de ataque** por heurística de padrão de transação: sanduíche (mesmo
   endereço compra e vende em volta da troca de outro, no mesmo bloco),
   reentrância (3+ saques do mesmo contrato numa tx), liquidação, flash loan +

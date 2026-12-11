@@ -24,6 +24,7 @@
   table { border-collapse:collapse; width:100%; } td,th { padding:2px 6px; border-bottom:1px solid var(--line); text-align:right; } td:first-child,th:first-child { text-align:left; }
   button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:2px 8px; cursor:pointer; }
   .wide { grid-column:1/-1; }
+  .swap td { color:var(--acc); } .sand td { color:var(--bad); font-weight:bold; }
 </style>
 </head>
 <body>
@@ -40,6 +41,8 @@
   <section><h2>Alertas de ataque <span class="mut">heurísticas por padrão de transação</span></h2><div id="alerts" class="list"></div></section>
   <section><h2>Blocos (mineração)</h2><div id="blocks" class="list"></div></section>
   <section class="wide"><h2>Transações</h2><div id="txs" class="list" style="max-height:340px"></div></section>
+  <section class="wide"><h2>Mempool <span class="mut"><b id="s-mp">0</b> pendentes · <span id="mp-src">-</span> · ordenado por gorjeta</span></h2>
+    <div id="mp-pairs"></div><div id="mp" class="list" style="max-height:300px"></div></section>
   <section><h2>Nó real</h2><div id="node"></div></section>
   <section><h2>Validadores <span class="tag">REAL</span></h2>
     <div id="vals" class="mut">aguardando a Beacon API…</div>
@@ -116,6 +119,25 @@ async function loadCampaign() {
     [`${s}x`, '$' + Math.round(rs.reduce((a, x) => a + usd(x, 'perda_vulneravel'), 0)).toLocaleString('pt-BR'), '$' + Math.round(rs.reduce((a, x) => a + usd(x, 'perda_protegida'), 0)).toLocaleString('pt-BR')].forEach((x) => r.append(h('td', null, x))); t.append(r); });
   box.append(t, h('div', 'mut', `${c.file} · USD nocional (ETH ${c.nocional_usd.eth}, token ${c.nocional_usd.token}), não são cotações`));
 }
+// ---- mempool (ao vivo; idade recalculada a cada segundo no navegador)
+let pool = null;
+function drawMempool() {
+  if (!pool) return;
+  $('s-mp').textContent = pool.txs.length; $('mp-src').textContent = pool.source;
+  const pr = $('mp-pairs'); pr.replaceChildren();
+  pool.pairs.forEach((p) => { const d = h('div', 'alert', `[ALTA] Front/back-run pendente: ${p.attacker} cerca a troca de ${p.victim} (${short(p.front)} / ${short(p.back)})`); pr.append(d); });
+  const t = h('table'); const hd = h('tr');
+  ['Hash', 'De', 'Para', 'Tipo', 'Gas price', 'Max fee', 'Gorjeta (gwei)', 'Idade'].forEach((x) => hd.append(h('th', null, x))); t.append(hd);
+  pool.txs.forEach((x) => {
+    const r = h('tr', x.sandwich ? 'sand' : x.fn === 'swapExactTokensForTokens' ? 'swap' : '');
+    const f = (v) => (v == null ? '-' : v.toFixed(3));
+    [short(x.hash.slice(0, 10)), short(x.from), short(x.to ?? '(criação)'), x.kind + (x.sandwich ? ` [${x.sandwich}]` : '') + (x.queued ? ' (fila)' : ''), f(x.gasPrice), f(x.maxFee), f(x.priorityFee), ((Date.now() - x.firstSeen) / 1000).toFixed(0) + ' s']
+      .forEach((c) => r.append(h('td', null, c)));
+    t.append(r);
+  });
+  $('mp').replaceChildren(t);
+}
+setInterval(drawMempool, 1000);
 // ---- SSE
 const es = new EventSource('/events');
 es.onopen = () => { $('conn').textContent = 'painel conectado'; };
@@ -123,9 +145,10 @@ es.onerror = () => { $('conn').textContent = 'painel desconectado…'; };
 es.addEventListener('hello', (e) => {
   const d = JSON.parse(e.data);
   ['alerts', 'blocks', 'txs'].forEach((i) => $(i).replaceChildren()); Object.assign(st, { txCount: 0, alerts: 0, times: [] });
-  d.alerts.toReversed().forEach(addAlert); d.blocks.toReversed().forEach(addBlock); d.txs.toReversed().forEach(addTx); drawState(d.state);
+  d.alerts.toReversed().forEach(addAlert); d.blocks.toReversed().forEach(addBlock); d.txs.toReversed().forEach(addTx); drawState(d.state); pool = d.mempool; drawMempool();
 });
 es.addEventListener('block', (e) => { const d = JSON.parse(e.data); addBlock(d.block); d.txs.forEach(addTx); });
+es.addEventListener('mempool', (e) => { pool = JSON.parse(e.data); drawMempool(); });
 es.addEventListener('alert', (e) => addAlert(JSON.parse(e.data)));
 es.addEventListener('state', (e) => drawState(JSON.parse(e.data)));
 es.addEventListener('reset', () => { $('conn').textContent = 'chain restaurada (revert)'; });
