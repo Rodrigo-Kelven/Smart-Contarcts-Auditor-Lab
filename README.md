@@ -287,6 +287,10 @@ vítima receber ~4.752 em vez de ~9.066 e rende ~4.805 ao atacante; o flash loan
 contra o MiniLend de preço spot rende ~49.550 LTA sem capital próprio e deixa o
 mercado com dívida podre; contra o TWAP reverte.
 
+### Loja didática (`shop/`)
+
+Delivery **fictício** em `127.0.0.1`, com 4 falhas web planejadas (preço vindo do cliente, IDOR, pagamento em LTA não conferido, XSS refletido) em duas variantes (`vulnerable`/`fixed`) e provas Playwright antes/depois (`npm run e2e`, `e2e:attack`, `e2e:fixed`). Os cenários `loja_*` aparecem no `./lab/menu.sh`; os bots podem comprar nela (`SHOP_URL`). Detalhes em [shop/README.md](shop/README.md).
+
 ### Chain "viva": bots autônomos (`lab/bots.sh`)
 
 Num **terceiro terminal**, com o `lab.sh` no ar, os bots dão vida à chain:

@@ -1,0 +1,47 @@
+# Loja didática (delivery fictício)
+
+App **fictício e 100% didático** para ensinar auditoria de aplicação web. Escuta só em `127.0.0.1`, usa dados falsos e a chain local do laboratório (chaves públicas da mnemônica do Foundry; a loja recebe na conta #9). Nenhum código daqui aceita URL fora de `127.0.0.1`/`localhost` (recusa e sai). Não há scanner genérico: cada prova conhece a falha plantada nesta loja.
+
+Dependências: `viem` e `@playwright/test` (servidor em `node:http`).
+
+## Estrutura
+
+- `server.js`: entrada. `SHOP_MODE=vulnerable|fixed` (portas 3001/3002; `SHOP_PORT` muda).
+- `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas.
+- `app/chain.js`: LTA (endereço vem do `broadcast/`, como em `bots/index.js`), conta da loja, conferência de `Transfer` no RPC.
+- `e2e/`: `purchase.spec.js` (compra normal) e `proofs.spec.js` (as 4 provas).
+
+## Falhas plantadas (OWASP)
+
+| # | Falha | Vulnerable | Fixed |
+|---|---|---|---|
+| 1 | Preço/total vindo do cliente (A04) | usa `total` do corpo do checkout | recalcula no servidor |
+| 2 | IDOR em `GET /orders/:id` (A01) | não confere o dono | confere a sessão (cookie), 404 se alheio |
+| 3 | Pagamento on-chain não conferido (A04/A08) | aceita qualquer `txHash` | exige `Transfer` de LTA, valor >= total, destinatário = loja e `txHash` único |
+| 4 | XSS refletido na busca (A03) | termo cru no HTML | escapa + CSP |
+
+Pagamento: o cliente transfere LTA ao endereço da loja e envia o `txHash` em `POST /api/orders/:id/pay`. Limite conhecido: quem enviar primeiro um `txHash` válido o "reivindica" (não há vínculo remetente-pedido).
+
+## Rodar
+
+```bash
+cd shop && npm ci && npx playwright install chromium   # uma vez
+```
+
+| Fase | Comando | Esperado |
+|---|---|---|
+| 1 | `npm run e2e` | compra normal passa nas duas variantes |
+| 2 | `npm run e2e:attack` | as 4 provas **exploram** a vulnerable (PASS = falha explorada) |
+| 3 | `npm run e2e:fixed` | as mesmas provas são **bloqueadas** na fixed e a compra normal continua passando |
+| - | `npm run e2e:all` | as três fases + `reports/before-after.md` |
+
+Os scripts sobem e derrubam o servidor sozinhos. Uma prova só: `npm run e2e:attack -- --grep preco` (`preco`, `idor`, `pagamento`, `xss`).
+
+- **Offline (sem chain):** `SHOP_PAYMENT=mock npm run e2e:all`. XSS, IDOR e preço rodam completos; a prova de pagamento cobre só o replay de `txHash` (valor e destinatário exigem a chain).
+- **Pagamento real:** com a rede no ar, `source ../lab/chain-lib.sh && npm run e2e:all` (exige `RPC_URL`/`CHAIN_ID`, sem defaults; testes usam as contas #7 e #8 e o faucet livre do LTA).
+
+## Integração
+
+- **Menu:** `./lab/menu.sh` lista o segmento `shop` (`loja_preco_cliente`, `loja_idor`, `loja_pagamento` [rede], `loja_xss`); `./lab/menu.sh --run loja_xss full`.
+- **Bots:** `SHOP_URL=http://127.0.0.1:3002 SHOP_PAYMENT=chain ./lab/bots.sh` (loja iniciada com `npm start`) adiciona a ação `shop` (peso `SHOP_WEIGHT`, padrão 10; 0 sem `SHOP_URL`): o bot monta um pedido, paga em LTA e informa o `txHash`.
+- **Painel:** `DASHBOARD_URL=http://127.0.0.1:<porta> SHOP_MODE=fixed npm start` envia eventos (pedido criado/pago, acesso negado, `txHash` reutilizado, pagamento recusado) ao `POST /event` do painel.
