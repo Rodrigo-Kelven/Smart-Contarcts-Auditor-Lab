@@ -10,6 +10,7 @@ test('compra normal: busca, carrinho, checkout e pagamento', async ({ page }) =>
   await page.locator('#results .add').first().click();
   await page.goto('/');
   await expect(page.locator('#cart li')).toHaveCount(1);
+  if (!MOCK) await page.fill('#payer', (await chainTools()).payer);
   await page.click('#checkout');
   await expect(page.locator('#order-id')).not.toBeEmpty();
 

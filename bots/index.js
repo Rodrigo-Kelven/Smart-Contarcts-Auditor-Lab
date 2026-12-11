@@ -270,7 +270,7 @@ else {
     };
     const dish = pick(['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
     await call('/api/cart', { dishId: dish, qty: 1 });
-    const { ok, data: o } = await call('/api/checkout', {});
+    const { ok, data: o } = await call('/api/checkout', { payer: b.address });
     if (!ok || !o.token) return; // sem token = loja em modo mock (nao ha o que pagar na chain)
     const v = parseUnits(String(o.total), 18);
     await ensure(b, tokenA, v);

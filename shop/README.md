@@ -20,7 +20,7 @@ Dependências: `viem` e `@playwright/test` (servidor em `node:http`).
 | 3 | Pagamento on-chain não conferido (A04/A08) | aceita qualquer `txHash` | exige `Transfer` de LTA, valor >= total, destinatário = loja e `txHash` único |
 | 4 | XSS refletido na busca (A03) | termo cru no HTML | escapa + CSP |
 
-Pagamento: o cliente transfere LTA ao endereço da loja e envia o `txHash` em `POST /api/orders/:id/pay`. Limite conhecido: quem enviar primeiro um `txHash` válido o "reivindica" (não há vínculo remetente-pedido).
+Pagamento: o cliente transfere LTA ao endereço da loja e envia o `txHash` em `POST /api/orders/:id/pay`. Na variante fixed o checkout recebe `payer` (endereço do pagador, obrigatório on-chain) e o pagamento só vale se o `Transfer` vier desse endereço. Limite residual: `payer` é só declarado, sem assinatura; quem conhecer o `txHash` de um pagamento ainda não reivindicado e declarar o mesmo `payer` num pedido seu consegue reivindicá-lo (provar posse exigiria assinar uma mensagem com a chave do pagador). A variante vulnerable ignora o `payer`.
 
 ## Rodar
 

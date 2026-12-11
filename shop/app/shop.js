@@ -11,6 +11,7 @@ import { chainClients, shopAddress, transferEvent } from './chain.js';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const TX = /^0x[0-9a-fA-F]{64}$/;
+const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export function createShop({ mode, payment, dashboardUrl }) {
@@ -34,7 +35,8 @@ export function createShop({ mode, payment, dashboardUrl }) {
     if (!receipt || receipt.status !== 'success') return false;
     const need = parseUnits(String(order.total), 18);
     return parseEventLogs({ abi: [transferEvent], logs: receipt.logs }).some((l) =>
-      l.address.toLowerCase() === chain.lta.toLowerCase() && l.args.to.toLowerCase() === shopAddress.toLowerCase() && l.args.value >= need);
+      l.address.toLowerCase() === chain.lta.toLowerCase() && l.args.to.toLowerCase() === shopAddress.toLowerCase() && l.args.value >= need
+      && l.args.from.toLowerCase() === order.payer); // fixed: so conta quem pagou o pedido (vulnerable nem chega aqui)
   }
 
   const cartTotal = (cart) => Object.entries(cart).reduce((s, [id, q]) => s + dishes.find((d) => d.id === id).price * q, 0);
@@ -86,10 +88,14 @@ export function createShop({ mode, payment, dashboardUrl }) {
       const body = await readBody();
       const cart = carts.get(sid) ?? {};
       if (!Object.keys(cart).length) return send(400, { error: 'carrinho vazio' });
+      // Pagador (fixed): o pagamento so vale se o Transfer vier deste endereco. Obrigatorio on-chain; no mock e opcional.
+      const payer = body.payer === undefined ? null : String(body.payer).toLowerCase();
+      if (payer !== null && !ADDR.test(payer)) return send(400, { error: 'payer invalido' });
+      if (MODE === 'fixed' && !mock && !payer) return send(400, { error: 'informe o endereco do pagador (payer)' });
       let total = cartTotal(cart); // preco calculado no servidor
       // FALHA 1 (preco vindo do cliente, OWASP A04): a vulneravel confia no `total` do corpo.
       if (MODE === 'vulnerable' && body.total !== undefined) total = Number(body.total);
-      const order = { id: String(nextId++), sid, items: { ...cart }, total, status: 'aguardando_pagamento', txHash: null };
+      const order = { id: String(nextId++), sid, items: { ...cart }, total, status: 'aguardando_pagamento', txHash: null, payer, paying: false };
       orders.set(order.id, order); carts.set(sid, {});
       notify('pedido criado', `#${order.id} total ${order.total} LTA`);
       return send(201, { orderId: order.id, total: order.total, payTo: shopAddress, token: mock ? null : chain.lta });
@@ -111,6 +117,9 @@ export function createShop({ mode, payment, dashboardUrl }) {
       const o = orders.get(pay[1]);
       if (!o || o.sid !== sid) return send(404, { error: 'pedido nao encontrado' });
       if (o.status === 'pago') return send(409, { error: 'pedido ja pago' });
+      if (o.paying) return send(409, { error: 'pagamento em andamento' });
+      o.paying = true; // trava contra /pay concorrente no mesmo pedido; liberada no finally
+      try {
       const { txHash } = await readBody();
       // FALHA 3 (pagamento nao conferido, OWASP A04/A08): a vulneravel marca "pago" com QUALQUER txHash
       // (sem checar valor, destinatario, nem se o hash ja foi usado).
@@ -124,6 +133,7 @@ export function createShop({ mode, payment, dashboardUrl }) {
       if (!ok) { notify('pagamento recusado', `#${o.id}: valor/destinatario nao conferem`, 'warn'); return send(402, { error: 'pagamento nao confere (valor, destinatario ou tx)' }); }
       o.status = 'pago'; o.txHash = h; notify('pedido pago', `#${o.id}`);
       return send(200, { status: o.status });
+      } finally { o.paying = false; }
     }
     return send(404, { error: 'nao encontrado' });
   }

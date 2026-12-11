@@ -28,7 +28,7 @@ if ($('menu')) {
     }
   });
   $('checkout').onclick = async () => {
-    const { ok, data } = await api('/api/checkout', {});
+    const { ok, data } = await api('/api/checkout', { payer: $('payer').value.trim() || undefined });
     if (!ok) { $('status').textContent = data.error; $('payment').hidden = false; return; }
     orderId = data.orderId;
     $('order-id').textContent = data.orderId; $('amount').textContent = data.total;

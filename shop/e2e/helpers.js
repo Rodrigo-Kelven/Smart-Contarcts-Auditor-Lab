@@ -7,12 +7,14 @@ export const MOCK = process.env.SHOP_PAYMENT === 'mock';
 export const newSession = (playwright, baseURL) => playwright.request.newContext({ baseURL });
 
 // Cria um pedido (1 prato) e devolve { orderId, total, payTo, token }.
-export async function order(s, dishId = 'd1', body = {}) {
+export async function order(s, dishId = 'd1', body = {}, payer = MOCK_PAYER) {
   await s.post('/api/cart', { data: { dishId, qty: 1 } });
-  const r = await s.post('/api/checkout', { data: body });
+  const r = await s.post('/api/checkout', { data: { payer, ...body } });
   return r.json();
 }
 
+// endereco do pagador usado no modo mock (nada e conferido on-chain)
+export const MOCK_PAYER = '0x' + '11'.repeat(20);
 export const fakeHash = () => `0x${randomBytes(32).toString('hex')}`;
 
 // ---- pagamento on-chain real (so fora do modo mock): contas #7 e #8 da mnemonica PUBLICA do lab
@@ -36,5 +38,5 @@ export async function chainTools() {
     await wait(hash);
     return hash;
   };
-  return { transfer, other, parseUnits };
+  return { transfer, other, parseUnits, payer: buyer.address };
 }
