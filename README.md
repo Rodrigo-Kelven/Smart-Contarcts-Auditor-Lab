@@ -300,11 +300,23 @@ a campanha de ataques.
 ./lab/bots.sh                                  # 10 bots, ~1 ação a cada 2 s cada
 BOTS=5 ./lab/bots.sh                           # menos bots (máximo 10: a rede financia 20 contas)
 SEED=42 INTERVAL_MS=500 ./lab/bots.sh          # reproduzível e mais rápido
+PROFILE=transfers ETH_MAX=0.5 ./lab/bots.sh   # só transferências de ETH/token entre wallets
 ```
 
 Variáveis: `BOTS` (10), `INTERVAL_MS` (2000), `SEED`, `QUIET=1` (só o resumo
 periódico). A cada 15 s imprime bloco atual, transações ok e
 com falha, ações por tipo, reservas da pool e caixa/empréstimos dos mercados.
+`PROFILE=transfers` gera só transferências de ETH e tokens (sem swaps, empréstimos
+nem vaults); os valores saem de `ETH_MIN`/`ETH_MAX` (0.01/2 ETH) e
+`TOKEN_MIN`/`TOKEN_MAX` (1/500), e o ritmo de `INTERVAL_MS`. O resumo inclui a
+matriz de fluxo origem→destino (linha = quem enviou, coluna = quem recebeu;
+células `txs/ETH`).
+
+> **PoS não minera.** Não há mineração nem hashrate: a cada slot (12 s) um
+> validador é sorteado para **propor** o bloco, e os demais o atestam. O
+> equivalente da "mineração" é a proposição de blocos, e o painel mostra o
+> `proposer` de cada bloco.
+
 `Ctrl+C` encerra. Se a rede reiniciar, os bots esperam e tentam de novo. A
 primeira execução instala o `viem` (`npm ci`); precisa de Node.js 20+.
 

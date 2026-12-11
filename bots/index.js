@@ -4,7 +4,11 @@
 //
 // Variaveis: RPC_URL e CHAIN_ID (do chain.env), BOTS (10),
 // FIRST_ACCOUNT (10), INTERVAL_MS (2000), SEED (aleatoria; fixe para reproduzir),
-// QUIET=1 (so o resumo periodico).
+// QUIET=1 (so o resumo periodico), PROFILE=all|transfers (transfers: so ETH/token entre wallets),
+// ETH_MIN/ETH_MAX (0.01/2, em ETH) e TOKEN_MIN/TOKEN_MAX (1/500, em tokens) = valores das transferencias.
+//
+// Nota: PoS nao minera (nao ha mineracao nem hashrate). O equivalente e a PROPOSICAO de blocos:
+// a cada slot um validador e sorteado para propor o bloco; o painel mostra o proposer de cada bloco.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -22,6 +26,10 @@ const FIRST_ACCOUNT = Number(env.FIRST_ACCOUNT ?? 10);
 const INTERVAL_MS = Number(env.INTERVAL_MS ?? 2000);
 const SEED = Number(env.SEED ?? Math.floor(Math.random() * 2 ** 31));
 const QUIET = env.QUIET === '1';
+const PROFILE = env.PROFILE ?? 'all';
+if (!['all', 'transfers'].includes(PROFILE)) { console.error(`[erro] PROFILE=${PROFILE} invalido (all|transfers).`); process.exit(1); }
+const ETH_MIN = Number(env.ETH_MIN ?? 0.01), ETH_MAX = Number(env.ETH_MAX ?? 2);
+const TOKEN_MIN = Number(env.TOKEN_MIN ?? 1), TOKEN_MAX = Number(env.TOKEN_MAX ?? 500);
 // Mnemonica padrao do Foundry: PUBLICA, so serve para esta chain local.
 const MNEMONIC = 'test test test test test test test test test test test junk';
 
@@ -119,6 +127,7 @@ const pairToken0 = await read(pairAddr, pairAbi, 'token0');
 
 // ---------------------------------------------------------------- bots
 const stats = { ok: 0, fail: 0, byAction: {} };
+const flow = {}; // matriz de fluxo origem -> destino: flow[de][para] = { n, eth, tok }
 const bots = [];
 for (let i = 0; i < BOTS; i++) {
   const account = mnemonicToAccount(MNEMONIC, { addressIndex: FIRST_ACCOUNT + i });
@@ -130,11 +139,12 @@ if ((await pub.getBalance({ address: bots.at(-1).address })) === 0n) {
 }
 const other = (b) => pick(bots.filter((x) => x !== b));
 
-async function run(b, action, label, fn) {
+async function run(b, action, label, fn, onOk) {
   try {
     const hash = await fn();
     await pub.waitForTransactionReceipt({ hash });
     stats.ok++;
+    onOk?.();
     stats.byAction[action] = (stats.byAction[action] ?? 0) + 1;
     if (!QUIET) console.log(`[${b.name}] ${label}`);
   } catch (e) {
@@ -154,6 +164,13 @@ async function ensure(b, token, need) {
 // recibos no fim. Numa rede com blocos de segundos isso evita ~13 esperas seguidas por bot.
 async function prepare(b) {
   const hashes = [];
+  if (PROFILE === 'transfers') { // so precisa de saldo de tokens, sem aprovacoes de DeFi
+    for (const token of [tokenA, tokenB]) {
+      if ((await read(token, erc20, 'balanceOf', [b.address])) < 1n) hashes.push(await send(b, token, erc20, 'mint', [b.address, 50_000n * 10n ** 18n]));
+    }
+    await Promise.all(hashes.map((hash) => pub.waitForTransactionReceipt({ hash })));
+    return;
+  }
   for (const token of [tokenA, tokenB]) {
     if ((await read(token, erc20, 'balanceOf', [b.address])) < 1n) hashes.push(await send(b, token, erc20, 'mint', [b.address, 50_000n * 10n ** 18n]));
   }
@@ -165,16 +182,20 @@ async function prepare(b) {
 }
 
 // ---------------------------------------------------------------- acoes (peso, funcao)
+function track(from, to, kind, v) {
+  const c = ((flow[from.n] ??= {})[to.n] ??= { n: 0, eth: 0n, tok: 0n });
+  c.n++; c[kind] += v;
+}
 const sym = (t) => (t === tokenA ? 'LTA' : 'LTB');
 const actions = [
   [30, 'eth', async (b) => {
-    const to = other(b); const v = units(between(0.01, 2));
-    await run(b, 'eth', `envia ${fmt(v)} ETH -> ${to.name}`, () => b.wallet.sendTransaction({ to: to.address, value: v }));
+    const to = other(b); const v = units(between(ETH_MIN, ETH_MAX));
+    await run(b, 'eth', `envia ${fmt(v)} ETH -> ${to.name}`, () => b.wallet.sendTransaction({ to: to.address, value: v }), () => track(b, to, 'eth', v));
   }],
   [20, 'token', async (b) => {
-    const t = pick([tokenA, tokenB]); const to = other(b); const v = units(between(1, 500));
+    const t = pick([tokenA, tokenB]); const to = other(b); const v = units(between(TOKEN_MIN, TOKEN_MAX));
     await ensure(b, t, v);
-    await run(b, 'token', `envia ${fmt(v)} ${sym(t)} -> ${to.name}`, () => send(b, t, erc20, 'transfer', [to.address, v]));
+    await run(b, 'token', `envia ${fmt(v)} ${sym(t)} -> ${to.name}`, () => send(b, t, erc20, 'transfer', [to.address, v]), () => track(b, to, 'tok', v));
   }],
   [20, 'swap', async (b) => {
     const [tin, tout] = rand() < 0.5 ? [tokenA, tokenB] : [tokenB, tokenA]; const v = units(between(10, 1000));
@@ -227,6 +248,7 @@ const actions = [
     await run(b, 'vault-', `resgata ${fmt(s / 2n)} cotas do vault`, () => send(b, v, vaultAbi, 'redeem', [s / 2n, b.address, b.address]));
   }],
 ];
+if (PROFILE === 'transfers') actions.splice(2); // so 'eth' e 'token' (as duas primeiras)
 const totalWeight = actions.reduce((s, a) => s + a[0], 0);
 function chooseAction() {
   let r = rand() * totalWeight;
@@ -257,6 +279,7 @@ async function botLoop(b) {
 
 // Mantem o TWAP vivo: qualquer um pode chamar update() quando o periodo completa.
 async function keeper() {
+  if (PROFILE === 'transfers') return; // TWAP so importa para os cenarios DeFi
   while (!stopping) {
     try {
       const [snap, period, now] = await Promise.all([read(twap, twapAbi, 'snapTime'), read(twap, twapAbi, 'period'), chainNow()]);
@@ -268,6 +291,17 @@ async function keeper() {
   }
 }
 
+// Transferencias confirmadas por par (linha = origem, coluna = destino); entre parenteses, ETH enviado.
+function flowMatrix() {
+  const pad = (x) => String(x).padStart(8);
+  const head = bots.map((b) => pad(`#${b.n}`)).join('');
+  const rows = bots.map((f) => `    #${String(f.n).padEnd(2)} ->${bots.map((t) => {
+    const c = flow[f.n]?.[t.n];
+    return pad(c ? `${c.n}/${Number(formatUnits(c.eth, 18)).toFixed(1)}` : '.');
+  }).join('')}`);
+  return `    fluxo origem->destino (txs/ETH):\n          ${head}\n${rows.join('\n')}\n`;
+}
+
 async function summary() {
   try {
     const [r0, r1] = await read(pairAddr, pairAbi, 'getReserves');
@@ -275,11 +309,12 @@ async function summary() {
     const borrows = await Promise.all(lends.map((m) => read(m, lendAbi, 'totalBorrows')));
     const acts = Object.entries(stats.byAction).map(([k, v]) => `${k}:${v}`).join(' ');
     console.log(`\n=== bloco ${await pub.getBlockNumber()} | tx ok ${stats.ok}, falhas ${stats.fail} | ${acts}`);
-    console.log(`    pool LTA/LTB: ${fmt(r0)} / ${fmt(r1)} | caixa dos mercados: ${cash.map(fmt).join(' / ')} | emprestado: ${borrows.map(fmt).join(' / ')}\n`);
+    console.log(`    pool LTA/LTB: ${fmt(r0)} / ${fmt(r1)} | caixa dos mercados: ${cash.map(fmt).join(' / ')} | emprestado: ${borrows.map(fmt).join(' / ')}`);
+    console.log(flowMatrix());
   } catch { /* chain indisponivel agora */ }
 }
 
-console.log(`Bots no ar: ${BOTS} bots (contas #${FIRST_ACCOUNT}..#${FIRST_ACCOUNT + BOTS - 1}), SEED=${SEED}, intervalo ~${INTERVAL_MS} ms. Ctrl+C encerra.`);
+console.log(`Bots no ar [${PROFILE}]: ${BOTS} bots (contas #${FIRST_ACCOUNT}..#${FIRST_ACCOUNT + BOTS - 1}), SEED=${SEED}, intervalo ~${INTERVAL_MS} ms. Ctrl+C encerra.`);
 console.log('Preparando (saldo de tokens e aprovacoes)...');
 await Promise.all(bots.map(prepare)); // bots em paralelo: cada um tem o proprio nonce
 console.log('Pronto.');
