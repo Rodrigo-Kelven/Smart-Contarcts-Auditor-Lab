@@ -23,7 +23,14 @@ die() { echo "  [erro] $*"; return 1; }
 env_get() { [ -f "$CACHE/chain.env" ] && grep -m1 "^$1=" "$CACHE/chain.env" | cut -d= -f2-; }
 net_up() { local u; u="$(env_get RPC_URL)"; [ -n "$u" ] && cast chain-id --rpc-url "$u" >/dev/null 2>&1; }
 broadcast() { echo "broadcast/DeployProtocol.s.sol/$(env_get CHAIN_ID)/run-latest.json"; }
-deployed() { net_up && [ -f "$(broadcast)" ]; }
+# "Implantado" = o router do broadcast TEM codigo nesta chain (a Kurtosis reaproveita o chain id,
+# entao um broadcast de uma rede anterior existe como arquivo mas aponta para enderecos vazios).
+deployed() {
+  local f r; f="$(broadcast)"
+  net_up && [ -f "$f" ] || return 1
+  r="$(jq -r '[.transactions[]|select(.contractName=="MiniSwapRouter")][0].contractAddress // empty' "$f")"
+  [ -n "$r" ] && [ "$(cast code "$r" --rpc-url "$(env_get RPC_URL)" 2>/dev/null)" != 0x ]
+}
 
 # ---- processos em segundo plano -------------------------------------------------
 pid_of() { local f="$RUN/$1.pid"; [ -f "$f" ] && kill -0 "$(cat "$f")" 2>/dev/null && cat "$f"; }
@@ -46,7 +53,8 @@ start_svc() {
   case "$1" in
     rede)
       net_up && { echo "  rede ja esta no ar."; return 0; }
-      ./lab/chain-up.sh ;;
+      ./lab/chain-up.sh || return 1
+      rm -rf broadcast/*/"$(env_get CHAIN_ID)" ;; # rede nova: enderecos de deploys anteriores nao valem
     deploy)
       net_up || die "suba a rede antes (opcao rede)." || return 1
       deployed && { echo "  deploy ja feito."; return 0; }
@@ -57,7 +65,11 @@ start_svc() {
         forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast >"$log" 2>&1 || { tail -15 "$log"; exit 1; }
         ta="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"; tb="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"
         TOKEN_A="$ta" TOKEN_B="$tb" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast >"$log" 2>&1 || { tail -15 "$log"; exit 1; }
-        echo "  deploy concluido (TokenA $ta)." ) ;;
+        echo "  deploy concluido (TokenA $ta)." ) || return 1
+      # painel, bots e loja leem os enderecos so ao iniciar: reinicia os que estavam no ar
+      for s in dashboard bots bots-transfers loja-vulneravel loja-corrigida; do
+        pid_of "$s" >/dev/null && { echo "  reiniciando $s com os novos enderecos"; bg_stop "$s" >/dev/null; start_svc "$s"; }
+      done ;;
     dashboard)
       net_up || die "suba a rede antes." || return 1
       npm_ready dashboard && bg_start dashboard "$LOAD cd dashboard && exec node server.js" && echo "  painel: $DASH_URL" ;;
