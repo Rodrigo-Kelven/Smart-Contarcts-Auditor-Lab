@@ -5,7 +5,7 @@
   "needs_network": true,
   "attack": "./lab/chaos.sh stop-node el-2-geth-lighthouse",
   "fix": "./lab/chaos.sh start-node el-2-geth-lighthouse",
-  "verify": "./lab/chaos.sh status",
+  "verify": "./lab/chaos.sh verify-node el-2-geth-lighthouse && ./lab/chaos.sh verify-progress",
   "doc": "docs/superpowers/plans/2026-12-11-roadmap-5-features.md",
   "live": "./lab/chaos.sh status"
 }

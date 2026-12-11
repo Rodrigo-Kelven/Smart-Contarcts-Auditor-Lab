@@ -5,7 +5,7 @@
   "needs_network": true,
   "attack": "./lab/chaos.sh mempool-spam 50",
   "fix": "./lab/chaos.sh status",
-  "verify": "./lab/chaos.sh status",
+  "verify": "./lab/chaos.sh verify-progress && ./lab/chaos.sh status",
   "doc": "docs/superpowers/plans/2026-12-11-roadmap-5-features.md",
   "live": "./lab/chaos.sh status"
 }

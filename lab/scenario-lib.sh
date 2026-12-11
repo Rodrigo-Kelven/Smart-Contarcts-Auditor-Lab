@@ -17,6 +17,7 @@ list_scenarios() {
 run_scenario() {
   local id="${1:-}" step="${2:-}" f cmd
   case "$step" in attack|fix|verify) ;; *) echo "[erro] uso: run_scenario <id> <attack|fix|verify>" >&2; return 2 ;; esac
+  [[ "$id" =~ ^[a-z0-9_]+$ ]] || { echo "[erro] id de cenario invalido '$id'." >&2; return 2; }
   f="$SCENARIO_DIR/$id.json"
   [ -f "$f" ] || { echo "[erro] cenario '$id' nao existe (veja list_scenarios)." >&2; return 2; }
   cmd="$(jq -er --arg k "$step" '.[$k]' "$f")" || { echo "[erro] cenario '$id' sem '$step'." >&2; return 2; }

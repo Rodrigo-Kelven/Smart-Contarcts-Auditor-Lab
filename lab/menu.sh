@@ -35,6 +35,7 @@ need_net() {
 # step <id> <passo>: executa um passo e devolve o codigo dele.
 step() {
   local id="$1" s="$2" cmd
+  [[ "$id" =~ ^[a-z0-9_]+$ ]] || { echo "[erro] id de cenario invalido '$id'." >&2; return 2; }
   [ -f "$SCENARIO_DIR/$id.json" ] || { echo "[erro] cenario '$id' nao existe (use --list)." >&2; return 2; }
   need_net "$id" || return 2
   case "$s" in
