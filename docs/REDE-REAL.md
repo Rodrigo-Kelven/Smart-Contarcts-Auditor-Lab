@@ -100,6 +100,22 @@ Resultado de referência (10 000 LTA, pool de exemplo):
 Na vida real nada garante que as três transações caiam no mesmo bloco; quando isso não
 acontece, o relatório diz "dividido" e o resultado varia.
 
+## Testes de resiliência: `lab/chaos.sh`
+
+Atua só na enclave `lab-chain` (recusa se `ENCLAVE`/`CHAIN_ID` não forem os do lab ou se o RPC não for local).
+
+```bash
+./lab/chaos.sh status                    # bloco, slot e épocas justificada/finalizada (Beacon API)
+./lab/chaos.sh stop-node el-2-geth-lighthouse   # nomes: kurtosis enclave inspect lab-chain
+./lab/chaos.sh start-node el-2-geth-lighthouse
+./lab/chaos.sh mempool-spam 100          # 100 txs de 1 wei entre contas do lab, sem esperar inclusão
+```
+
+Resultado esperado: com 1 de 3 nós parado (2/3 dos validadores ativos, acima do limiar de 2/3 da
+finalização), a chain segue produzindo blocos e a época finalizada continua avançando; ao religar,
+o nó sincroniza sozinho. Parando 2 de 3, a finalização para (a época finalizada fica congelada) até
+religar. O nó 1 não pode ser parado, pois é o ponto de acesso dos scripts e do painel.
+
 ## Limitações conhecidas
 
 - **Blockscout** do pacote não sobe nesta versão (o verificador de contratos exige
