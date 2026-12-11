@@ -6,6 +6,8 @@
 // FIRST_ACCOUNT (10), INTERVAL_MS (2000), SEED (aleatoria; fixe para reproduzir),
 // QUIET=1 (so o resumo periodico), PROFILE=all|transfers (transfers: so ETH/token entre wallets),
 // ETH_MIN/ETH_MAX (0.01/2, em ETH) e TOKEN_MIN/TOKEN_MAX (1/500, em tokens) = valores das transferencias.
+// SHOP_URL (so 127.0.0.1/localhost, ex.: http://127.0.0.1:3002) liga a acao `shop`: o bot compra na loja
+// ficticia (shop/), paga em LTA e informa o txHash. SHOP_WEIGHT (10) e o peso dela; sem SHOP_URL o peso e 0.
 //
 // Nota: PoS nao minera (nao ha mineracao nem hashrate). O equivalente e a PROPOSICAO de blocos:
 // a cada slot um validador e sorteado para propor o bloco; o painel mostra o proposer de cada bloco.
@@ -31,6 +33,14 @@ if (!['all', 'transfers'].includes(PROFILE)) { console.error(`[erro] PROFILE=${P
 const ETH_MIN = Number(env.ETH_MIN ?? 0.01), ETH_MAX = Number(env.ETH_MAX ?? 2);
 const TOKEN_MIN = Number(env.TOKEN_MIN ?? 1), TOKEN_MAX = Number(env.TOKEN_MAX ?? 500);
 // Mnemonica padrao do Foundry: PUBLICA, so serve para esta chain local.
+const SHOP_URL = env.SHOP_URL ? shopUrl(env.SHOP_URL) : null;
+const SHOP_WEIGHT = SHOP_URL ? Number(env.SHOP_WEIGHT ?? 10) : 0;
+// Guarda de escopo: a loja so pode ser local.
+function shopUrl(v) {
+  let u; try { u = new URL(v); } catch { u = null; }
+  if (!u || !['127.0.0.1', 'localhost'].includes(u.hostname)) { console.error(`[erro] SHOP_URL '${v}' recusada: so 127.0.0.1/localhost.`); process.exit(1); }
+  return u.origin;
+}
 const MNEMONIC = 'test test test test test test test test test test test junk';
 
 // ---------------------------------------------------------------- aleatoriedade com semente
@@ -249,6 +259,26 @@ const actions = [
   }],
 ];
 if (PROFILE === 'transfers') actions.splice(2); // so 'eth' e 'token' (as duas primeiras)
+else {
+  // Cliente da loja fictícia (peso 0 sem SHOP_URL): carrinho -> checkout -> transfere LTA -> informa o txHash.
+  actions.push([SHOP_WEIGHT, 'shop', async (b) => {
+    const jar = (b.shopCookie ??= {});
+    const call = async (path, body) => {
+      const r = await fetch(SHOP_URL + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { cookie: jar.v ?? '' } });
+      jar.v = r.headers.get('set-cookie')?.split(';')[0] ?? jar.v;
+      return { ok: r.ok, data: await r.json() };
+    };
+    const dish = pick(['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
+    await call('/api/cart', { dishId: dish, qty: 1 });
+    const { ok, data: o } = await call('/api/checkout', {});
+    if (!ok || !o.token) return; // sem token = loja em modo mock (nao ha o que pagar na chain)
+    const v = parseUnits(String(o.total), 18);
+    await ensure(b, tokenA, v);
+    let hash;
+    await run(b, 'shop', `paga pedido #${o.orderId} da loja (${o.total} LTA)`, async () => (hash = await send(b, o.token, erc20, 'transfer', [o.payTo, v])));
+    if (hash) await call(`/api/orders/${o.orderId}/pay`, { txHash: hash });
+  }]);
+}
 const totalWeight = actions.reduce((s, a) => s + a[0], 0);
 function chooseAction() {
   let r = rand() * totalWeight;
