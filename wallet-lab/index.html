@@ -62,8 +62,11 @@ async function connect() {
   if (!eth) return log('MetaMask não encontrado neste navegador.', 'err');
   cfg = await (await fetch('/config.json')).json();
   const chainId = '0x' + cfg.chainId.toString(16);
-  try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }); }
-  catch { await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: 'Lab Real', rpcUrls: [cfg.rpc], nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 } }] }); }
+  // Sempre (re)adiciona a rede: a porta do RPC muda quando a Kurtosis e recriada, e a rede "Lab Real" ja salva
+  // no MetaMask ficaria apontando para a porta antiga (sintoma: "Internal JSON-RPC error" e saldo "-").
+  try { await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: 'Lab Real', rpcUrls: [cfg.rpc], nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 } }] }); } catch (e) { log(`Não deu para atualizar a rede (${e.message.replace(/\s+/g, " ")}). No MetaMask: Configurações → Redes → "Lab Real" → excluir, e clique em Conectar de novo.`, "err"); }
+  await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
+  log(`RPC esperado: ${cfg.rpc} (se der "Internal JSON-RPC error", edite a rede "Lab Real" no MetaMask e use este RPC)`);
   [me] = await eth.request({ method: 'eth_requestAccounts' });
   $('acct').textContent = me;
   $('fund').textContent = `Sem saldo? ./lab/fund-wallet.sh ${me} 100`;
