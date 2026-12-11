@@ -21,8 +21,10 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const env = process.env;
-const RPC_URL = env.RPC_URL ?? 'http://127.0.0.1:8545';
-const CHAIN_ID = Number(env.CHAIN_ID ?? 31337);
+// RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
+if (!env.RPC_URL || !env.CHAIN_ID) { console.error('[erro] defina RPC_URL e CHAIN_ID (use os scripts ./lab/*.sh, que leem o chain.env).'); process.exit(1); }
+const RPC_URL = env.RPC_URL;
+const CHAIN_ID = Number(env.CHAIN_ID);
 const USE_FIXED = (env.ROUTER ?? 'vuln') === 'fixed';
 const VICTIM_AMOUNT = parseUnits(env.VICTIM_AMOUNT ?? '10000', 18);
 const EVE_MULT = BigInt(env.EVE_MULT ?? 4);

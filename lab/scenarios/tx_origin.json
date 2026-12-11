@@ -1,0 +1,10 @@
+{
+  "id": "tx_origin",
+  "title": "Phishing via tx.origin",
+  "segment": "contracts",
+  "attack": "forge test --match-path test/exploits/TxOriginPhishing.t.sol --match-test test_PhishingDrainsVulnerableWallet -vv",
+  "fix": "forge test --match-path test/exploits/TxOriginPhishing.t.sol --match-test test_PhishingFailsAgainstFixedWallet -vv",
+  "verify": "forge test --match-path test/exploits/TxOriginPhishing.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": "./lab/demo.sh (opcao 2)"
+}

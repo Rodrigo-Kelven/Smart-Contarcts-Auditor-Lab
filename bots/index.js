@@ -2,7 +2,7 @@
 // LOCAL (multi-node), para ela parecer viva: transferencias de ETH e tokens, swaps,
 // liquidez, emprestimos e vaults. Usa so as contas da mnemonica PUBLICA do Foundry.
 //
-// Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), BOTS (10),
+// Variaveis: RPC_URL e CHAIN_ID (do chain.env), BOTS (10),
 // FIRST_ACCOUNT (10), INTERVAL_MS (2000), SEED (aleatoria; fixe para reproduzir),
 // QUIET=1 (so o resumo periodico).
 import { readFileSync } from 'node:fs';
@@ -13,8 +13,10 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const env = process.env;
-const RPC_URL = env.RPC_URL ?? 'http://127.0.0.1:8545';
-const CHAIN_ID = Number(env.CHAIN_ID ?? 31337);
+// RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
+if (!env.RPC_URL || !env.CHAIN_ID) { console.error('[erro] defina RPC_URL e CHAIN_ID (use os scripts ./lab/*.sh, que leem o chain.env).'); process.exit(1); }
+const RPC_URL = env.RPC_URL;
+const CHAIN_ID = Number(env.CHAIN_ID);
 const BOTS = Number(env.BOTS ?? 10);
 const FIRST_ACCOUNT = Number(env.FIRST_ACCOUNT ?? 10);
 const INTERVAL_MS = Number(env.INTERVAL_MS ?? 2000);

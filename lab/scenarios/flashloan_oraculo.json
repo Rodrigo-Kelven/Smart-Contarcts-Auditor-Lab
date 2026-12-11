@@ -1,0 +1,10 @@
+{
+  "id": "flashloan_oraculo",
+  "title": "Flash loan + oraculo spot",
+  "segment": "defi",
+  "attack": "forge test --match-path test/exploits/FlashLoanOracleManipulation.t.sol --match-test test_ExploitDrainsVulnerableLendingPool -vv",
+  "fix": "forge test --match-path test/exploits/FlashLoanOracleManipulation.t.sol --match-test test_ExploitFailsAgainstFixedLendingPool -vv",
+  "verify": "forge test --match-path test/exploits/FlashLoanOracleManipulation.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": "./lab/demo.sh (opcao 4)"
+}

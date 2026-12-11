@@ -15,7 +15,7 @@
 # Uso: ./lab/demo.sh        (rede no ar: ./lab/chain-up.sh)
 #
 # As txs sao assinadas com as chaves publicas das contas do laboratorio (sem
-# impersonation) e "Restaurar" reimplanta os contratos (nao existe evm_revert numa
+# impersonation) e "Restaurar" reimplanta os contratos (nao ha como reverter o estado numa
 # rede de verdade).
 set -euo pipefail
 
@@ -237,7 +237,7 @@ submenu() { # <chave> <titulo> <funcao-de-ataque>
   done
 }
 
-# Nao ha evm_revert numa rede de verdade. "Restaurar" reimplanta Deploy + DeployProtocol (enderecos novos,
+# Nao ha como reverter o estado numa rede de verdade. "Restaurar" reimplanta Deploy + DeployProtocol (enderecos novos,
 # lidos de novo do broadcast); fundos ja perdidos continuam perdidos, como numa chain de verdade.
 redeploy() {
   local log a b; log="$(mktemp)"

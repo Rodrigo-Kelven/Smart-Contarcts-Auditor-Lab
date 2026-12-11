@@ -1,0 +1,9 @@
+{
+  "id": "liquidacao_abusiva",
+  "title": "Liquidacao abusiva",
+  "segment": "defi",
+  "attack": "forge test --match-path test/protocol/MiniLendOracle.t.sol --match-test test_LiquidationAbuseOnSpotMarket -vv",
+  "fix": "forge test --match-path test/protocol/MiniLendOracle.t.sol --match-test test_LiquidationAbuseFailsOnTwapMarket -vv",
+  "verify": "forge test --match-path test/protocol/MiniLendOracle.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md"
+}

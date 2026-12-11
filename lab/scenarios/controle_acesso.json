@@ -1,0 +1,10 @@
+{
+  "id": "controle_acesso",
+  "title": "Controle de acesso (tesouraria)",
+  "segment": "contracts",
+  "attack": "forge test --match-path test/exploits/UnprotectedTreasury.t.sol --match-test test_AnyoneCanDrainVulnerableTreasury -vv",
+  "fix": "forge test --match-path test/exploits/UnprotectedTreasury.t.sol --match-test test_OnlyOwnerCanDrainFixedTreasury -vv",
+  "verify": "forge test --match-path test/exploits/UnprotectedTreasury.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": "./lab/demo.sh (opcao 3)"
+}

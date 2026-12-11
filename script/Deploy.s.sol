@@ -16,19 +16,19 @@ import {LendingPoolVulnerable} from "../src/vulnerable/LendingPoolVulnerable.sol
 import {LendingPoolFixed} from "../src/fixed/LendingPoolFixed.sol";
 
 /// @title Deploy
-/// @notice Script de implantação do laboratório inteiro na Anvil local.
+/// @notice Script de implantação do laboratório inteiro na chain local do laboratório.
 ///         Também "financia" (com ETH e tokens mock) o endereço informado em
 ///         WALLET_ADDRESS -- pensado para ser o endereço real da sua wallet
 ///         no celular, conectada à chain local via túnel (ver README).
 ///
 /// Uso:
-///   anvil (em outro terminal)
+///   ./lab/chain-up.sh (rede multi-node, em outro terminal)
 ///   export WALLET_ADDRESS=0xSeuEnderecoAqui
-///   forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 \
+///   forge script script/Deploy.s.sol --rpc-url $RPC_URL \
 ///       --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
 ///       --broadcast
 ///
-/// A chave privada acima é a CONTA #0 PADRÃO da Anvil (pública, conhecida,
+/// A chave privada acima é a CONTA #0 PADRÃO do Foundry (pública, conhecida,
 /// documentada no próprio Foundry) -- serve só para a chain local de teste.
 /// NUNCA importe essa chave em nada que toque uma rede real.
 contract Deploy is Script {

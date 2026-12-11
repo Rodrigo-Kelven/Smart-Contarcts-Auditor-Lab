@@ -213,7 +213,7 @@ Sem preparar nada, o alvo é o contrato vulnerável do `lab.sh` (dono = conta
 #0). O flash loan não tem wallet vítima: o alvo é o pool do protocolo, e
 "corrigir" troca para o pool com oráculo externo. Se você atacar **antes** de
 corrigir, a migração mostra o "tarde demais": o dinheiro já saiu.
-A opção 5 do menu reimplanta os contratos do laboratório (não existe `evm_revert` numa rede de
+A opção 5 do menu reimplanta os contratos do laboratório (não existe reversão de estado numa rede de
 verdade): endereços novos, e fundos já perdidos continuam perdidos.
 
 Roteiro sugerido (cada passo é um comando do submenu): preparar vítima → atacar

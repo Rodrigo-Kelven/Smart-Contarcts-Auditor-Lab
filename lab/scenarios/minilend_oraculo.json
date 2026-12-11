@@ -1,0 +1,9 @@
+{
+  "id": "minilend_oraculo",
+  "title": "Flash loan no MiniLend",
+  "segment": "defi",
+  "attack": "forge test --match-path test/protocol/MiniLendOracle.t.sol --match-test test_FlashLoanOverBorrowDrainsSpotMarket -vv",
+  "fix": "forge test --match-path test/protocol/MiniLendOracle.t.sol --match-test test_FlashLoanOverBorrowFailsAgainstTwapMarket -vv",
+  "verify": "forge test --match-path test/protocol/MiniLendOracle.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md"
+}

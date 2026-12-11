@@ -1,0 +1,10 @@
+{
+  "id": "sanduiche",
+  "title": "Sanduiche / MEV na troca",
+  "segment": "defi",
+  "attack": "forge test --match-path test/protocol/SandwichAttack.t.sol --match-test test_SandwichStealsFromVictimOnVulnerableRouter -vv",
+  "fix": "forge test --match-path test/protocol/SandwichAttack.t.sol --match-test test_SandwichRevertsOnFixedRouter -vv",
+  "verify": "forge test --match-path test/protocol/SandwichAttack.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": "./lab/mev.sh (ROUTER=fixed para o corrigido)"
+}

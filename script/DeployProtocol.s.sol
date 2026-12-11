@@ -12,13 +12,13 @@ import {MiniLend} from "../src/protocol/MiniLend.sol";
 import {MiniVaultVulnerable, MiniVaultFixed} from "../src/protocol/MiniVault.sol";
 
 /// @title DeployProtocol
-/// @notice Implanta o protocolo de exemplo (MiniSwap + MiniLend + vaults) na Anvil
+/// @notice Implanta o protocolo de exemplo (MiniSwap + MiniLend + vaults) na chain
 ///         local, reaproveitando os tokens LTA/LTB do Deploy.s.sol (TOKEN_A/TOKEN_B).
 ///         Sem essas variáveis, cria tokens novos (útil para rodar isolado).
 ///
 /// Uso (o lab.sh já faz isso):
 ///   TOKEN_A=0x... TOKEN_B=0x... forge script script/DeployProtocol.s.sol \
-///       --rpc-url http://127.0.0.1:8545 --private-key <conta #0 da Anvil> --broadcast
+///       --rpc-url $RPC_URL --private-key <conta #0 do Foundry> --broadcast
 contract DeployProtocol is Script {
     uint256 constant LIQUIDITY = 200_000e18; // cada lado da pool
     uint256 constant LEND_CASH = 300_000e18; // tokenA em cada mercado de empréstimo

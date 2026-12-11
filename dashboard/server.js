@@ -2,7 +2,7 @@
 // transacoes, estado do protocolo e alertas de ataque para o navegador (SSE).
 // So le a chain (nao envia transacoes) e escuta apenas em 127.0.0.1.
 //
-// Variaveis: RPC_URL (http://127.0.0.1:8545), CHAIN_ID (31337), DASH_PORT (8787),
+// Variaveis: RPC_URL e CHAIN_ID (do chain.env), DASH_PORT (8787),
 // BEACON_URL (Beacon API da rede multi-node: slots/epocas/validadores REAIS).
 import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -13,8 +13,10 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 
 const env = process.env;
-const RPC_URL = env.RPC_URL ?? 'http://127.0.0.1:8545';
-const CHAIN_ID = Number(env.CHAIN_ID ?? 31337);
+// RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
+if (!env.RPC_URL || !env.CHAIN_ID) { console.error('[erro] defina RPC_URL e CHAIN_ID (use os scripts ./lab/*.sh, que leem o chain.env).'); process.exit(1); }
+const RPC_URL = env.RPC_URL;
+const CHAIN_ID = Number(env.CHAIN_ID);
 const PORT = Number(env.DASH_PORT ?? 8787);
 const BEACON_URL = env.BEACON_URL ?? '';
 const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA (Foundry)
@@ -266,7 +268,7 @@ let lastNum = -1;
 async function tick() {
   try {
     const head = Number(await pub.getBlockNumber());
-    if (lastNum >= 0 && head < lastNum) { // chain restaurada (evm_revert) ou reiniciada
+    if (lastNum >= 0 && head < lastNum) { // chain reiniciada ou reimplantada (head recuou)
       hist.blocks.length = 0; hist.txs.length = 0;
       send('reset', { head });
       lastNum = head;

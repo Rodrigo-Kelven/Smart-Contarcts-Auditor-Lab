@@ -1,0 +1,10 @@
+{
+  "id": "reentrancia",
+  "title": "Reentrancia (cofre)",
+  "segment": "contracts",
+  "attack": "forge test --match-path test/exploits/Reentrancy.t.sol --match-test test_ExploitDrainsVulnerableVault -vv",
+  "fix": "forge test --match-path test/exploits/Reentrancy.t.sol --match-test test_ExploitFailsAgainstFixedVault -vv",
+  "verify": "forge test --match-path test/exploits/Reentrancy.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
+  "live": "./lab/demo.sh (opcao 1)"
+}

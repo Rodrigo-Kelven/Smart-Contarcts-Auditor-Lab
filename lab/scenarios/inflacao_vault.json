@@ -1,0 +1,9 @@
+{
+  "id": "inflacao_vault",
+  "title": "Inflacao do 1o depositor",
+  "segment": "defi",
+  "attack": "forge test --match-path test/protocol/VaultInflation.t.sol --match-test test_FirstDepositorInflationStealsFromVulnerableVault -vv",
+  "fix": "forge test --match-path test/protocol/VaultInflation.t.sol --match-test test_FixedVaultResistsInflation -vv",
+  "verify": "forge test --match-path test/protocol/VaultInflation.t.sol",
+  "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md"
+}
