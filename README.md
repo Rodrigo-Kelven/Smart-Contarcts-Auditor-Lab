@@ -21,6 +21,12 @@ forge install OpenZeppelin/openzeppelin-contracts --no-git
 ./lab/demo.sh                                               # 4) terminal 2: demonstrações dos ataques
 ```
 
+**Gerenciador único (`./lab/manage.sh`)**: liga e desliga cada peça (rede, deploy, painel,
+bots, bots só de transferências, loja vulnerável e loja corrigida) em segundo plano, com
+estado, PID e log de cada uma. `./lab/manage.sh up` sobe tudo, `down` derruba tudo e **remove**
+a rede, e a opção `a` do menu abre os cenários de ataque/teste (`lab/menu.sh`). Também aceita
+`status`, `start|stop <serviço>` e `logs <serviço>`.
+
 Só os testes, sem subir a rede: `forge test --no-match-path "test/fork/*" -vvvv`.
 
 ## Documentação
