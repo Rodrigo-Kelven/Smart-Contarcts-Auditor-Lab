@@ -15,7 +15,15 @@ import { mnemonicToAccount } from 'viem/accounts';
 const env = process.env;
 // RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
 if (!env.RPC_URL || !env.CHAIN_ID) { console.error('[erro] defina RPC_URL e CHAIN_ID (use os scripts ./lab/*.sh, que leem o chain.env).'); process.exit(1); }
-const RPC_URL = env.RPC_URL;
+// Guarda de escopo (copia de shop/app/guard.js): so opera em RPC local 127.0.0.1/localhost.
+function localUrl(value, what) {
+  let u; try { u = new URL(value); } catch { u = null; }
+  if (!u || !['http:', 'https:'].includes(u.protocol) || !['127.0.0.1', 'localhost'].includes(u.hostname)) {
+    console.error(`[erro] ${what} '${value}' recusada: este laboratorio so opera em 127.0.0.1/localhost.`); process.exit(1);
+  }
+  return u.href.replace(/\/$/, '');
+}
+const RPC_URL = localUrl(env.RPC_URL, 'RPC_URL');
 const CHAIN_ID = Number(env.CHAIN_ID);
 const PORT = Number(env.DASH_PORT ?? 8787);
 const BEACON_URL = env.BEACON_URL ?? '';
@@ -228,7 +236,10 @@ async function fetchPending() {
     return { source: 'bloco pending', list: b.transactions.map((tx) => ({ tx, queued: false })) };
   }
 }
+let polling = false; // trava: um tick lento nao pode se sobrepor ao proximo
 async function pollMempool() {
+  if (polling) return;
+  polling = true;
   try {
     const { source, list } = await fetchPending();
     const base = (await pub.getBlock()).baseFeePerGas ?? 0n;
@@ -247,7 +258,17 @@ async function pollMempool() {
     for (const h of firstSeen.keys()) if (!live.has(h)) firstSeen.delete(h);
     // ordem estimada de execucao: maior gorjeta primeiro, mesmo remetente por nonce
     // ponytail: aproximacao, o builder real pode ordenar diferente (bundles/MEV-Boost); sem simulacao.
-    txs.sort((x, y) => y.priorityFee - x.priorityFee || (x.from === y.from ? x.nonce - y.nonce : 0));
+    // (um comparador unico seria nao transitivo: agrupa por remetente+nonce e escolhe sempre a cabeca de fila com maior gorjeta)
+    const queues = new Map();
+    for (const t of txs) (queues.get(t.from) ?? queues.set(t.from, []).get(t.from)).push(t);
+    for (const q of queues.values()) q.sort((x, y) => x.nonce - y.nonce);
+    txs.length = 0;
+    while (queues.size) {
+      let bk;
+      for (const [k, q] of queues) if (bk === undefined || q[0].priorityFee > queues.get(bk)[0].priorityFee) bk = k;
+      const q = queues.get(bk); txs.push(q.shift());
+      if (!q.length) queues.delete(bk);
+    }
     const pairs = [];
     const swaps = txs.filter((t) => t.fn === 'swapExactTokensForTokens' && !t.queued);
     const sw = findSandwich(swaps);
@@ -262,7 +283,7 @@ async function pollMempool() {
       lastPool = { time: now, source, txs: view, pairs, sig };
       send('mempool', lastPool);
     }
-  } catch { /* RPC fora do ar: o tick() ja informa */ }
+  } catch { /* RPC fora do ar: o tick() ja informa */ } finally { polling = false; }
 }
 
 // ---------------------------------------------------------------- consenso real (Beacon API)

@@ -21,7 +21,15 @@ import { mnemonicToAccount } from 'viem/accounts';
 const env = process.env;
 // RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
 if (!env.RPC_URL || !env.CHAIN_ID) { console.error('[erro] defina RPC_URL e CHAIN_ID (use os scripts ./lab/*.sh, que leem o chain.env).'); process.exit(1); }
-const RPC_URL = env.RPC_URL;
+// Guarda de escopo (copia de shop/app/guard.js): so opera em RPC local 127.0.0.1/localhost.
+function localUrl(value, what) {
+  let u; try { u = new URL(value); } catch { u = null; }
+  if (!u || !['http:', 'https:'].includes(u.protocol) || !['127.0.0.1', 'localhost'].includes(u.hostname)) {
+    console.error(`[erro] ${what} '${value}' recusada: este laboratorio so opera em 127.0.0.1/localhost.`); process.exit(1);
+  }
+  return u.href.replace(/\/$/, '');
+}
+const RPC_URL = localUrl(env.RPC_URL, 'RPC_URL');
 const CHAIN_ID = Number(env.CHAIN_ID);
 const BOTS = Number(env.BOTS ?? 10);
 const FIRST_ACCOUNT = Number(env.FIRST_ACCOUNT ?? 10);
