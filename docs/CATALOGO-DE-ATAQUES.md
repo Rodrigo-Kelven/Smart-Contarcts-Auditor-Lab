@@ -17,11 +17,11 @@ Valores de casos reais são aproximados; confira a fonte.
 | Reentrância | Chamada externa antes de atualizar o estado permite entrar de novo | The DAO (2016) | CEI + `nonReentrant` | existe |
 | Controle de acesso ausente/fraco | Função sensível sem verificação de quem chama | Parity (2017) | `onlyOwner`/roles, revisar toda função pública | existe |
 | `tx.origin` para autorização | Autentica por quem iniciou a cadeia, não por quem chamou | Padrão clássico de phishing | `msg.sender` | existe |
-| Overflow/underflow | Aritmética "dá a volta" | BeautyChain (2018) | Solidity ≥ 0.8, cuidado com `unchecked` | planejado |
-| `delegatecall` / proxy não inicializado | Código alheio roda sobre seu estado; `initialize` aberta | Parity (2017) | `initializer`, `_disableInitializers`, layout de storage | planejado |
+| Overflow/underflow | Aritmética "dá a volta" | BeautyChain (2018) | Solidity ≥ 0.8, cuidado com `unchecked` | existe (`test/exploits/NewScenarios.t.sol`) |
+| `delegatecall` / proxy não inicializado | Código alheio roda sobre seu estado; `initialize` aberta | Parity (2017) | `initializer`, `_disableInitializers`, layout de storage | existe (`test/exploits/NewScenarios.t.sol`) |
 | Retorno não verificado | `transfer` retorna `false` e o fluxo segue | Vários | `SafeERC20`, checar `call` | conceitual (Slither já aponta nos mocks) |
 | ETH forçado (`selfdestruct`) | Saldo alterado à força quebra lógica baseada em `balance` | Padrão clássico | Contabilidade interna própria | conceitual |
-| Replay de assinatura | Assinatura reutilizada em outra tx/cadeia | Vários | Nonce, EIP-712, `chainId`, prazo | planejado |
+| Replay de assinatura | Assinatura reutilizada em outra tx/cadeia | Vários | Nonce, EIP-712, `chainId`, prazo | existe (`test/exploits/NewScenarios.t.sol`) |
 | Colisão de storage (proxy) | Variáveis de proxy e implementação se sobrescrevem | Vários | Slots EIP-1967, ferramentas de layout | conceitual |
 | DoS por laço/pagamento em massa | Um destinatário que reverte trava todo o fluxo | Padrões de leilão | Pull payment, limites de laço | conceitual |
 | Aleatoriedade fraca | `blockhash`/`timestamp` são previsíveis | Jogos on-chain | VRF (ex.: Chainlink) | conceitual |
@@ -38,14 +38,21 @@ Valores de casos reais são aproximados; confira a fonte.
 | Sandwich / front-running (MEV) | Bot compra antes e vende depois da sua tx | Contínuo na Ethereum | `amountOutMin`, `deadline`, relays privados | existe (`test/protocol/SandwichAttack.t.sol`) |
 | Inflação do primeiro depositor (vault) | Doação infla a cota; próximo depositor recebe 0 | Forks de Compound/ERC-4626 | Offset virtual, depósito inicial queimado | existe (`test/protocol/VaultInflation.t.sol`) |
 | Liquidação abusiva | Preço manipulado liquida posições saudáveis | Vários | Fator de fechamento, TWAP, bônus limitado | existe (`test/protocol/MiniLendOracle.t.sol`) |
-| Governança por flash loan | Toma emprestado, vota, devolve | Beanstalk (2022, ~US$ 182 mi) | Snapshot, timelock, quórum | conceitual |
-| Reentrância somente-leitura | Protocolo B lê estado inconsistente do A no meio da execução | Vários | Travar leituras sensíveis | conceitual |
+| Governança por flash loan | Toma emprestado, vota, devolve | Beanstalk (2022, ~US$ 182 mi) | Snapshot, timelock, quórum | existe (`test/exploits/NewScenarios.t.sol`) |
+| Reentrância somente-leitura | Protocolo B lê estado inconsistente do A no meio da execução | Vários | Travar leituras sensíveis | existe (`test/exploits/NewScenarios.t.sol`) |
 | Doação / erro de contabilidade | Saldo "doado" quebra a verificação de saúde | Euler (2023, ~US$ 197 mi) | Invariantes, fuzzing, auditoria de cada caminho | conceitual |
 | Rug pull / mint oculto | Dono retira liquidez ou imprime tokens | Frequente em tokens pequenos | Liquidez travada, renúncia de poderes, auditoria | conceitual |
 | Token com taxa/rebase | Valor recebido ≠ valor enviado quebra contas | Vários | Medir saldo antes/depois, lista de tokens | conceitual |
 | Impacto de preço / slippage | Trocas grandes em pool rasa distorcem o preço | Pools de baixa liquidez | Limite de impacto, liquidez mínima | conceitual |
 | Erro de inicialização / raiz de confiança | Valor padrão vira "prova válida" | Nomad (2022, ~US$ 190 mi) | Testes de caminho feliz **e** de valores zero | conceitual |
 | Falha na verificação de assinaturas | Bridge aceita mensagem falsa | Wormhole (2022, ~US$ 325 mi) | Verificação rigorosa, auditoria dedicada | conceitual |
+
+> **Loja didática (`shop/`):** a aplicação web de exemplo reproduz, em `127.0.0.1` e com
+> dados fictícios, quatro falhas de aplicação (preço vindo do cliente, IDOR em pedidos,
+> pagamento on-chain não conferido, XSS refletido na busca). Os cenários `loja_*` ficam no
+> `./lab/menu.sh`. Detalhes e provas em [shop/README.md](../shop/README.md). O pagamento
+> real depende da chain no ar; o modo offline (`SHOP_PAYMENT=mock`) não confere valor nem
+> destinatário.
 
 ## 3. A própria blockchain (consenso, rede, infraestrutura, carteiras)
 
@@ -64,6 +71,7 @@ modelos de ameaça e auditorias de infraestrutura.
 | Sybil | Muitas identidades falsas para influenciar a rede | Custo de identidade (stake/PoW) | conceitual |
 | MEV (extração por ordenação) | Quem ordena transações lucra com a ordem | PBS, relays privados, *intents* | conceitual |
 | DoS (spam, mempool, nó) | Entupir a rede ou os nós | Taxas, limites de gás, rate limit | conceitual |
+| Resiliência: nó parado e spam de mempool (na enclave do lab) | Um nó fora ou mempool cheio atrasa a inclusão; a finalização deve continuar com a maioria | Vários nós, limites de gás, monitoramento do painel | existe (`lab/chaos.sh`, cenário `no_parado`, `mempool_spam`; só na enclave do lab) |
 | Sequestro de BGP/DNS do front-end ou RPC | Usuário é levado a um site/RPC falso | DNSSEC, ENS/IPFS, verificação de contratos | conceitual |
 | RPC exposto sem controle | Endpoint de nó aberto na internet vira alvo | Autenticação, rede privada, limites | conceitual (relevante ao túnel do lab) |
 | Comprometimento de chaves de validadores/ponte | Poucas chaves controlam muito valor | Multisig robusto, HSM, limites de saque, monitoramento | conceitual (Ronin, 2022, ~US$ 625 mi) |

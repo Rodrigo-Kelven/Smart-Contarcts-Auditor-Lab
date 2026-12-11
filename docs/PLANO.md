@@ -12,7 +12,7 @@ conceitual.
 Branch de trabalho: `feature/defi-audit-lab`. Uma fase por commit, cada uma
 testada antes da seguinte.
 
-## Estado atual
+## Estado atual (até a fase 8; fases 9 a 12 abaixo)
 
 - 4 pares vulnerável/corrigido com teste de exploit (`test/exploits/`).
 - `lab/lab.sh` (rede multi-node, túnel, deploy, menu) e `lab/demo.sh` (preparar vítima,
@@ -60,6 +60,45 @@ testada antes da seguinte.
       observa o mempool e monta front-run/back-run por gorjeta; compara o roteador
       vulnerável (vítima perde ~30 %) com o corrigido (troca reverte).
 
+- [x] **Fase 9: fundação e menu unificado** (concluída; plano
+      [roadmap das 5 features](superpowers/plans/2026-12-11-roadmap-5-features.md), T0 e T5):
+      registro de 19 cenários em `lab/scenarios/*.json` (`lab/scenario-lib.sh`) e
+      `lab/menu.sh` (listar, atacar, corrigir, retestar, ciclo completo com PASS/FAIL,
+      execução ao vivo). Resquícios da Anvil removidos do painel e do MEV.
+- [x] **Fase 10: painel de mempool e bots de transferência** (concluída; plano T1 e T2):
+      aba Mempool (`txpool_content`, com fallback para o bloco `pending`), evento SSE
+      `mempool`, alerta de front/back-run pendente; `PROFILE=transfers` nos bots, matriz
+      de fluxo entre wallets e "quem propôs cada bloco" no painel.
+- [x] **Fase 11: cenários DeFi e resiliência de rede** (concluída; plano T3 e T4):
+  - Cinco pares vulnerável/corrigido com teste de exploit em
+    `test/exploits/NewScenarios.t.sol`: overflow (`unchecked`), proxy não
+    inicializado, replay de assinatura, governança por flash loan e reentrância
+    somente-leitura.
+  - `lab/chaos.sh` (parar/religar nó na enclave, spam de mempool, `status`), recusa
+    qualquer alvo que não seja a enclave `lab-chain` e o chain id do laboratório.
+- [x] **Fase 12: loja didática com E2E** (concluída; plano T6): `shop/` com quatro
+      falhas OWASP (preço vindo do cliente, IDOR, pagamento não conferido, XSS refletido)
+      em variantes `vulnerable`/`fixed`; provas Playwright em três fases
+      (`npm run e2e:all`); cenários `loja_*` no menu; bots com ação `shop` (`SHOP_URL`,
+      só local) e eventos da loja no painel.
+
+### Validação honesta das fases 9 a 12
+
+Validado localmente:
+- `./lab/menu.sh --list` lista os 19 cenários nos quatro segmentos.
+- `forge test --match-path test/exploits/NewScenarios.t.sol`: 10 testes passam.
+- Suíte offline da loja (`SHOP_PAYMENT=mock npm run e2e:all`): 4 provas explorando a
+  vulnerável e 5 testes na corrigida (provas bloqueadas + compra normal).
+
+**Não validado contra a rede real** (ficou pendente):
+- `lab/chaos.sh` (`stop-node`, `start-node`, `mempool-spam`): não foi executado contra a
+  enclave Kurtosis; só a sintaxe e as guardas foram revisadas.
+- Pagamento on-chain da loja (`SHOP_PAYMENT=chain`): não foi exercitado com a chain no ar;
+  os valores de LTA e destinatário só foram cobertos pelo modo `mock`, que não os confere.
+- Ação `shop` dos bots (`SHOP_URL`): não foi executada contra a loja com a rede de pé.
+- Aba Mempool no navegador: não foi verificada visualmente; só o código e o SSE.
+- Fallback para o bloco `pending` (quando o nó não expõe `txpool_content`): não testado.
+
 ## Como medir o estrago (Fase 5)
 
 - **Perda** = valor que sai do protocolo/vítima e vai ao atacante, menos o que
@@ -72,8 +111,8 @@ testada antes da seguinte.
 
 ## Backlog (depois das fases)
 
-- Exemplos extras do guia: overflow, proxy não inicializado, replay de
-  assinatura, governança por flash loan.
+- Guia didático (`COMO-OS-ATAQUES-FUNCIONAM.md`) ainda sem as cinco novas
+  explicações da Fase 11 (overflow, proxy, replay, governança, read-only).
 - Slither no CI também para `src/protocol` (a versão corrigida).
 - Fuzzing mais longo e invariantes em CI noturno.
 - Rede real: Blockscout (exige config do verificador), mev-boost/builder, painel

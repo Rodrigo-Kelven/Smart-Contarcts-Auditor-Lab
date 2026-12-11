@@ -34,6 +34,16 @@ Só os testes, sem subir a rede: `forge test --no-match-path "test/fork/*" -vvvv
 | [docs/PLANO.md](docs/PLANO.md) | Roadmap: protocolo swap/empréstimo, bots, carteiras do laboratório, campanha antes/depois |
 | [SECURITY.md](SECURITY.md) | Escopo e regras do repositório |
 
+Índice rápido das áreas mais recentes (detalhes nas seções indicadas):
+
+| Área | Comando | Onde ler |
+|---|---|---|
+| Menu de cenários (ataque, correção, reteste) | `./lab/menu.sh` | [Menu unificado](#menu-unificado-labmenush) |
+| Loja didática com falhas web | `cd shop && npm start` | [Loja didática](#loja-didática-shop) |
+| Resiliência na enclave (nó parado, spam de mempool) | `./lab/chaos.sh status` | [Testes de resiliência](docs/REDE-REAL.md#testes-de-resiliência-labchaossh) |
+| Mempool no painel (pendentes, front/back-run) | `./lab/dashboard.sh` | [Painel ao vivo](#painel-ao-vivo-labdashboardsh) |
+| Roadmap e status de cada fase | - | [docs/PLANO.md](docs/PLANO.md) |
+
 ## Sumário
 
 - [Início rápido](#início-rápido)
@@ -464,6 +474,8 @@ pull request:
     vulneráveis e os exploits ficam de fora de propósito). O relatório é
     publicado como artefato e **não bloqueia** o merge, pois ainda há achados
     a tratar, como `transfer` sem checar o retorno.
+- `ci.yml`, job `lab-menu-shop`: `./lab/menu.sh --list` e a suíte offline da loja
+  (`SHOP_PAYMENT=mock npm run e2e:all`, sem chain; o pagamento on-chain não entra na CI);
 - `security.yml`: `gitleaks` procura segredos no histórico.
 
 Para rodar localmente o mesmo que a CI: `forge fmt --check && forge build && forge test`.
