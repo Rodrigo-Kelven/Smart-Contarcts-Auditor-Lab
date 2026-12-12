@@ -6,8 +6,8 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | # | Ataque | Status |
 |---|---|---|
 | 1 | [Controle de acesso ausente](01-controle-de-acesso.md) | documentado |
-| 2 | `tx.origin` / phishing | próximo |
-| 3 | Reentrância | pendente |
+| 2 | [`tx.origin` / phishing](02-tx-origin.md) | documentado |
+| 3 | Reentrância | próximo |
 | 4 | Overflow em `unchecked` | pendente |
 | 5 | Proxy não inicializado | pendente |
 | 6 | Replay de assinatura | pendente |

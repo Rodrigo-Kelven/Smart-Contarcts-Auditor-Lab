@@ -131,10 +131,10 @@ const rpc = async (method, params = []) => {
   return j.result;
 };
 function log(msg, cls = '') { const l = $('log'); if (l) l.prepend(el('div', { className: cls, textContent: `[${new Date().toLocaleTimeString()}] ${msg}` })); }
-async function waitReceipt(hash) {
+async function waitReceipt(hash, out = log) {
   for (let i = 0; i < 40; i++) {
     const r = await rpc('eth_getTransactionReceipt', [hash]);
-    if (r) { log(`Tx ${r.status === '0x1' ? 'SUCESSO' : 'REVERTIDA'} (bloco ${parseInt(r.blockNumber, 16)})`, r.status === '0x1' ? 'ok' : 'err'); return r; }
+    if (r) { out(`Tx ${r.status === '0x1' ? 'SUCESSO' : 'REVERTIDA'} (bloco ${parseInt(r.blockNumber, 16)})`, r.status === '0x1' ? 'ok' : 'err'); return r; }
     await new Promise((ok) => setTimeout(ok, 1500));
   }
   throw new Error('sem recibo ainda; confira no Dora');
@@ -216,7 +216,7 @@ async function preparePhishingVictim() {
     const deployTx = await factory.getDeployTransaction({ value });
     const hash = await wallet.send({ data: deployTx.data, value: '0x' + value.toString(16) });
     plog(`Tx de deploy enviada: ${hash}`);
-    const receipt = await waitReceipt(hash);
+    const receipt = await waitReceipt(hash, plog);
     phishing.wallet = receipt.contractAddress;
     plog(`Carteira-vítima implantada em ${phishing.wallet} (1 ETH).`, 'ok');
     plog('Implantando a isca (PhishingAttacker)…');
@@ -232,11 +232,15 @@ async function claimFreeProduct() {
   loadPhishing();
   if (!phishing.wallet || !phishing.attacker) return toast('Clique antes em "Ativar simulação"');
   try {
+    if (BigInt(await rpc('eth_getBalance', [phishing.wallet, 'latest'])) === 0n) {
+      phishing = { wallet: null, attacker: null }; savePhishing(); refreshPhishing();
+      return plog('A carteira-vítima já está vazia (drenada antes). Clique em "Ativar simulação" para criar outra.', 'err');
+    }
     plog('Simulando claimReward() (eth_call)…');
     try { await rpc('eth_call', [{ from: wallet.address, to: phishing.attacker, data: CLAIM_REWARD }, 'latest']); plog('Simulação: passaria.', 'ok'); }
     catch (e) { plog(`Simulação: REVERTE (${e.message})`, 'err'); }
     const hash = await wallet.send({ to: phishing.attacker, data: CLAIM_REWARD, gas: '0x30d40' });
-    plog(`Tx enviada: ${hash}`); await waitReceipt(hash);
+    plog(`Tx enviada: ${hash}`); await waitReceipt(hash, plog);
   } catch (e) { plog(`Cancelado/erro: ${e.message}`, 'err'); }
   refreshBalance().catch(() => {}); refreshPhishing();
 }
