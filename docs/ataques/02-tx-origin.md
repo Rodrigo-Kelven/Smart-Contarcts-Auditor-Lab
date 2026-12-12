@@ -25,71 +25,8 @@ Na cadeia deste ataque (`vítima → PhishingAttacker → TxOriginWallet`):
 
 A carteira vulnerável olha a coluna errada.
 
-## Analogia: o papel assinado no banco
-
-`tx.origin` é a **assinatura no papel**, que acompanha o pedido por onde ele passar.
-`msg.sender` é **quem está no balcão agora**, entregando o pedido.
-
-Você tem um cofre no banco, e o gerente tem uma regra mal feita:
-
-> "Sempre que chegar um pedido assinado pelo João, entrego todo o dinheiro do cofre a quem estiver
-> na minha frente."
-
-1. **A armadilha.** Um golpista monta uma barraquinha na rua: "Assine aqui e ganhe um brinde grátis!".
-2. **O clique.** Você (João) assina o papel do brinde.
-3. **O golpe.** O pedido de saque do golpista passa pelo balcão carregando a sua assinatura.
-4. **O erro do gerente.** Ele confere a assinatura (`tx.origin`): é a do João. Ignora que quem está
-   pedindo o dinheiro (`msg.sender`) é o golpista, e entrega tudo a ele.
-
-**A correção** muda a regra para: "só entrego se o próprio João estiver na minha frente". O golpista
-chega ao balcão, o gerente vê que quem está lá (`msg.sender`) não é o João e barra o pedido.
-
-### Da analogia para o código
-
-| Na analogia | No laboratório |
-|---|---|
-| João, dono do cofre | a vítima, `owner` da `TxOriginWallet` |
-| Cofre e gerente | `TxOriginWallet` e a sua checagem `require(tx.origin == owner)` |
-| Barraquinha do "brinde grátis" | site falso / painel "Produtos grátis", botão **Resgatar grátis** |
-| Papel do brinde assinado | a transação que a vítima assina para `PhishingAttacker.claimReward()` |
-| Golpista no balcão | `PhishingAttacker`, que vira o `msg.sender` na carteira |
-| "Quem assinou?" | `tx.origin` → a vítima |
-| "Quem está no balcão?" | `msg.sender` → o contrato falso |
-| Dinheiro entregue ao golpista | `transfer(atacante, saldo)` |
-| Regra corrigida | `require(msg.sender == owner)` (`TxOriginWalletFixed`) |
-
-### O fluxo passo a passo
-
-```mermaid
-sequenceDiagram
-    actor V as Sua carteira (João)
-    participant F as Contrato falso (PhishingAttacker)
-    participant C as Seu cofre (TxOriginWallet)
-    actor A as Atacante
-
-    V->>F: 1. Clica em "Resgatar grátis" e assina → claimReward()
-    Note over V,F: tx.origin = sua carteira<br/>msg.sender = sua carteira
-    F->>C: 2. Por trás, chama transfer(atacante, saldo)
-    Note over F,C: msg.sender = contrato falso<br/>tx.origin = sua carteira
-    C->>C: 3. "Quem começou tudo? (tx.origin)"<br/>Resposta: a sua carteira, que é a owner
-    C->>A: 4. Checagem passa: o dinheiro vai para o atacante
-```
-
-Na versão corrigida, o passo 3 vira "quem me chamou? (`msg.sender`)": a resposta é o contrato falso,
-a checagem falha e o passo 4 nunca acontece (`Revert nao autorizado`).
-
-### Por que você não percebe
-Na tela do MetaMask (ou Rabby) aparece só a interação com o "site do brinde". A chamada ao seu cofre
-acontece **dentro** da execução do contrato falso e não aparece como uma confirmação separada: o
-código dele usa a sua assinatura para agir como você.
-
-### Onde a analogia falha
-- No papel, o golpista "corre até o banco" depois, com o papel já assinado. Na blockchain **não há
-  reuso depois**: o saque acontece dentro da mesma transação que você assinou, no mesmo instante. Não
-  existe uma assinatura "solta" que o atacante guarde para usar mais tarde.
-- O que você assinou foi uma chamada a `claimReward()`, não um pedido de saque. Quem decide o que
-  esse código faz é o contrato falso; por isso a defesa é do lado do cofre (`msg.sender`) e do lado
-  do usuário (não interagir com contratos que você não conhece).
+Analogia: um gerente que entrega o cofre a quem apresentar um papel *assinado pelo João*, sem
+olhar quem está no balcão. O golpista pede ao João que assine um "brinde" e leva o papel ao banco.
 
 ## Arquivos
 | Papel | Arquivo |
@@ -98,10 +35,7 @@ código dele usa a sua assinatura para agir como você.
 | Corrigido | `src/fixed/TxOriginWalletFixed.sol` (`require(msg.sender == owner)`) |
 | Atacante (isca) | `src/exploits/PhishingAttacker.sol` |
 | Teste Foundry | `test/exploits/TxOriginPhishing.t.sol` |
-| Cenário do menu | `lab/scenarios/tx_origin.json` |
-| Demo no terminal | `lab/demo.sh` (ataque "phishing tx.origin") |
-| Painel na loja | `shop/public/{index.html,app.js}`, rotas `/api/phishing/*` em `shop/app/shop.js` |
-| Teste e2e da loja | `shop/e2e/proofs.spec.js` (`phishing: ...`) |
+
 
 ## Causa raiz
 ```solidity

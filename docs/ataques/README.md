@@ -17,3 +17,100 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 10 | Liquidação abusiva | pendente |
 | 11 | Governança por flash loan | pendente |
 | 12 | Reentrância somente-leitura | pendente |
+
+---
+
+## Arquivos usados nos testes
+
+Os caminhos abaixo saem da raiz do repositório. "Linhas" é o tamanho do arquivo hoje.
+
+### Como as peças se encaixam
+
+```mermaid
+flowchart LR
+    J["lab/scenarios/*.json<br/>(attack · fix · verify · live)"] -->|"run_scenario<br/>lab/scenario-lib.sh"| F["forge test<br/>test/exploits/*.t.sol"]
+    F --> C["src/vulnerable · src/fixed<br/>src/exploits"]
+    D["script/Deploy.s.sol"] -->|"implanta na rede local<br/>e grava broadcast/"| N["rede Kurtosis"]
+    C --> D
+    N --> L["lab/demo.sh · lab/exploit-manual.sh"]
+    N --> S["shop/ (painéis + e2e)"]
+    N --> W["wallet-lab/ (MetaMask)"]
+```
+
+O menu (`lab/menu.sh`) lê os cenários e roda o `attack`, o `fix` ou o `verify` de cada um. Os três
+são comandos `forge test`: **offline**, sem rede. O campo `live` aponta para o jeito de rodar na rede
+local.
+
+### Infraestrutura compartilhada
+
+| Arquivo | Linhas | Para que serve nos testes |
+|---|---|---|
+| [`foundry.toml`](../../foundry.toml) | 27 | Solidity 0.8.24, `via_ir`, remappings de `forge-std` e OpenZeppelin |
+| [`lib/forge-std`](../../lib/forge-std) | - | `Test`, `console2`, `makeAddr`, `vm.prank`, `vm.expectRevert`, `vm.deal` |
+| [`lib/openzeppelin-contracts`](../../lib/openzeppelin-contracts) | - | `Ownable` usado pelo contrato corrigido do ataque 1 |
+| [`script/Deploy.s.sol`](../../script/Deploy.s.sol) | 109 | Implanta os contratos vulneráveis/corrigidos na rede local; grava `broadcast/` |
+| [`lab/scenario-lib.sh`](../../lab/scenario-lib.sh) | 26 | `list_scenarios` e `run_scenario <id> <attack\|fix\|verify>` |
+| [`lab/menu.sh`](../../lab/menu.sh) | 126 | Menu que lista os cenários e roda cada etapa |
+| [`lab/chain-lib.sh`](../../lab/chain-lib.sh) | 32 | Lê `RPC_URL`/`CHAIN_ID` e resolve a chave de uma conta do laboratório (`key_of`) |
+| [`lab/manage.sh`](../../lab/manage.sh) | 354 | Sobe rede, deploy e serviços (loja, Wallet Lab, painel) |
+| `out/` e `broadcast/` | - | **Gerados** (`forge build` / deploy). A loja lê os ABIs/bytecodes de `out/` e os endereços de `broadcast/` |
+
+### Ataque 1: controle de acesso ausente
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/UnprotectedTreasury.sol`](../../src/vulnerable/UnprotectedTreasury.sol) | 40 |
+| Contrato corrigido | [`src/fixed/UnprotectedTreasuryFixed.sol`](../../src/fixed/UnprotectedTreasuryFixed.sol) | 29 |
+| Teste Foundry | [`test/exploits/UnprotectedTreasury.t.sol`](../../test/exploits/UnprotectedTreasury.t.sol) (`test_AnyoneCanDrainVulnerableTreasury`, `test_OnlyOwnerCanDrainFixedTreasury`) | 46 |
+| Cenário | [`lab/scenarios/controle_acesso.json`](../../lab/scenarios/controle_acesso.json) | 10 |
+| Rede local (terminal) | [`lab/exploit-manual.sh`](../../lab/exploit-manual.sh) | 100 |
+| Wallet Lab (MetaMask) | [`wallet-lab/index.html`](../../wallet-lab/index.html), [`wallet-lab/server.js`](../../wallet-lab/server.js) (botão **Atacar `withdrawAll()`**) | - |
+| Loja | painel "Tesouraria" em [`shop/public/index.html`](../../shop/public/index.html) e [`shop/public/app.js`](../../shop/public/app.js); rota `/api/treasury` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`tesouraria: withdrawAll()...`) | - |
+| Documento | [`01-controle-de-acesso.md`](01-controle-de-acesso.md) | - |
+
+### Ataque 2: `tx.origin` / phishing
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/TxOriginWallet.sol`](../../src/vulnerable/TxOriginWallet.sol) | 28 |
+| Contrato corrigido | [`src/fixed/TxOriginWalletFixed.sol`](../../src/fixed/TxOriginWalletFixed.sol) | 23 |
+| Contrato atacante (isca) | [`src/exploits/PhishingAttacker.sol`](../../src/exploits/PhishingAttacker.sol) | 29 |
+| Teste Foundry | [`test/exploits/TxOriginPhishing.t.sol`](../../test/exploits/TxOriginPhishing.t.sol) (`test_PhishingDrainsVulnerableWallet`, `test_PhishingFailsAgainstFixedWallet`) | 50 |
+| Cenário | [`lab/scenarios/tx_origin.json`](../../lab/scenarios/tx_origin.json) | 10 |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (preparar vítima, atacar, corrigir) | 280 |
+| Wallet Lab (MetaMask) | **não implementado**: o Wallet Lab só tem o ataque 1. O equivalente é o painel da loja | - |
+| Loja (painel "Produtos grátis") | [`shop/public/index.html`](../../shop/public/index.html), [`shop/public/app.js`](../../shop/public/app.js); rotas `/api/phishing/*`, [`shop/app/shop.js`](../../shop/app/shop.js); [`shop/app/chain.js`](../../shop/app/chain.js) (`readArtifact`, conta #9) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`phishing: ...`) e [`shop/e2e/helpers.js`](../../shop/e2e/helpers.js) (`chainTools`, `deployContract`) | - |
+| Documento | [`02-tx-origin.md`](02-tx-origin.md) | - |
+
+### O que cada cenário declara
+
+`lab/scenarios/controle_acesso.json`:
+```json
+{
+  "attack": "forge test --match-path test/exploits/UnprotectedTreasury.t.sol --match-test test_AnyoneCanDrainVulnerableTreasury -vv",
+  "fix":    "forge test --match-path test/exploits/UnprotectedTreasury.t.sol --match-test test_OnlyOwnerCanDrainFixedTreasury -vv",
+  "verify": "forge test --match-path test/exploits/UnprotectedTreasury.t.sol",
+  "live":   "./lab/exploit-manual.sh"
+}
+```
+`lab/scenarios/tx_origin.json`:
+```json
+{
+  "attack": "forge test --match-path test/exploits/TxOriginPhishing.t.sol --match-test test_PhishingDrainsVulnerableWallet -vv",
+  "fix":    "forge test --match-path test/exploits/TxOriginPhishing.t.sol --match-test test_PhishingFailsAgainstFixedWallet -vv",
+  "verify": "forge test --match-path test/exploits/TxOriginPhishing.t.sol",
+  "live":   "./lab/demo.sh (opcao 2)"
+}
+```
+
+### Comandos por camada
+
+| Camada | Comando | Precisa de rede? |
+|---|---|---|
+| Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
+| Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (ataque 2) | sim |
+| Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
+| Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |
