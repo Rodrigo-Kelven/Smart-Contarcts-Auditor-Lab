@@ -87,6 +87,7 @@ O Dora **não** lista transações: para ver o que seu ataque fez, use o painel 
 | [docs/COMO-OS-ATAQUES-FUNCIONAM.md](docs/COMO-OS-ATAQUES-FUNCIONAM.md) | Quiser **entender cada ataque** (analogias, passo a passo, casos reais) |
 | [docs/TESTES-E-PROTOCOLO.md](docs/TESTES-E-PROTOCOLO.md) | Quiser o **catálogo de contratos**, os testes e o mini-protocolo DeFi |
 | [docs/CATALOGO-DE-ATAQUES.md](docs/CATALOGO-DE-ATAQUES.md) | Quiser a lista de ataques por camada (contratos, DeFi, blockchain) e as defesas |
+| [docs/AUDITORIA-DE-BYTECODE.md](docs/AUDITORIA-DE-BYTECODE.md) | Quiser **auditar um contrato pelo bytecode**: seletores, opcodes e o que o auditor procura |
 | [docs/SOLUCAO-DE-PROBLEMAS.md](docs/SOLUCAO-DE-PROBLEMAS.md) | Algo **deu errado** |
 | [docs/REDE-REAL.md](docs/REDE-REAL.md) | Quiser a comparação com um dev node, o MEV e os testes de resiliência |
 | [docs/KURTOSIS-APROFUNDADO.md](docs/KURTOSIS-APROFUNDADO.md) | Quiser o "por baixo do capô": cada contêiner, p2p, portas, recursos |
