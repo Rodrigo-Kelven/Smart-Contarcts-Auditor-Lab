@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { formatEther, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
-import { chainClients, depositedEvent } from './chain.js';
+import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
 const TX = /^0x[0-9a-fA-F]{64}$/;
@@ -92,6 +92,31 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         out[k] = { address, owner, balanceEth: formatEther(balance) };
       }
       return send(200, out);
+    }
+    // ---- demo de phishing via tx.origin: a carteira-vitima e implantada pela propria carteira
+    // do visitante (deploy no navegador), entao ela vira a dona de verdade -- diferente da
+    // treasury, que ja existe fixa desde o Deploy.s.sol.
+    if (!mock && req.method === 'GET' && p.startsWith('/api/phishing/artifact/')) {
+      const name = p.slice('/api/phishing/artifact/'.length);
+      if (!['TxOriginWallet', 'TxOriginWalletFixed'].includes(name)) return send(400, { error: 'contrato nao permitido' });
+      return send(200, readArtifact(name, name));
+    }
+    // O atacante (conta de teste #9) implanta a isca apontando para a carteira-vitima que o
+    // visitante acabou de criar. Deploy sempre novo: barato na chain local, sem estado
+    // compartilhado entre sessoes/testes.
+    if (!mock && req.method === 'POST' && p === '/api/phishing/bait') {
+      const { wallet } = await readBody();
+      if (!ADDR.test(String(wallet))) return send(400, { error: 'endereco invalido' });
+      const { abi, bytecode } = readArtifact('PhishingAttacker', 'PhishingAttacker');
+      const hash = await chain.attacker.deployContract({ abi, bytecode, args: [wallet, chain.attacker.account.address] });
+      const receipt = await chain.pub.waitForTransactionReceipt({ hash });
+      return send(200, { attacker: receipt.contractAddress, claimSelector: CLAIM_REWARD_SELECTOR });
+    }
+    if (!mock && req.method === 'GET' && p === '/api/phishing/status') {
+      const wallet = url.searchParams.get('wallet'), attacker = url.searchParams.get('attacker');
+      if (!ADDR.test(String(wallet)) || !ADDR.test(String(attacker))) return send(400, { error: 'endereco invalido' });
+      const [walletBalance, attackerBalance] = await Promise.all([chain.pub.getBalance({ address: wallet }), chain.pub.getBalance({ address: attacker })]);
+      return send(200, { wallet: { address: wallet, balanceEth: formatEther(walletBalance) }, attacker: { address: attacker, balanceEth: formatEther(attackerBalance) } });
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
     if (!mock && req.method === 'POST' && p === '/api/faucet') {

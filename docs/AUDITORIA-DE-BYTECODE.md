@@ -69,6 +69,18 @@ Como usar:
 
 Se o seletor não aparece em nenhum banco, a função provavelmente é personalizada. Nesse caso, só a leitura dos opcodes (seção 3.5) mostra o que ela faz.
 
+### 1.5 Exploradores com simulação e trace de transação
+
+Os bancos de assinaturas resolvem *qual função* foi chamada; para entender *o que a chamada fez* (fluxo de valor entre contratos, mudanças de estado, quem recebeu o quê), um bloco explorer comum não basta — é preciso um explorador com trace de chamadas.
+
+| Ferramenta | Endereço | O que oferece |
+|---|---|---|
+| Phalcon Explorer (BlockSec) | <https://blocksec.com/explorer> (docs: <https://docs.blocksec.com/phalcon/phalcon-explorer>) | Simulação e debug de transação, fluxo de invocação (call trace) entre contratos, código-fonte verificado, mudanças de saldo e de estado, e gas profiler. Cobre mais de 20 redes públicas (Ethereum, BSC, Arbitrum, Base, Polygon, Solana, Linea, testnets como Sepolia/Hoodi). |
+
+Como usar: cole o hash de uma transação já confirmada numa rede suportada, ou use a simulação para testar uma transação hipotética antes de enviá-la. O fluxo de invocação mostra cada `CALL`/`DELEGATECALL` feito, na ordem, com os valores e o estado antes/depois — útil para confirmar visualmente o que os opcodes (seção 3) só mostram em texto bruto.
+
+Limite para este laboratório: o Phalcon Explorer só indexa redes públicas que ele suporta. A chain local do Kurtosis (seção 5) não é uma delas, então, para transações daqui, o trace tem de ser lido com `cast run <hash> --rpc-url <rpc> -vvvv` ou via opcodes (seção 3.5).
+
 ---
 
 ## 2. Diagnóstico de um bytecode real
@@ -229,6 +241,7 @@ Veja o passo a passo em [ataques/01-controle-de-acesso.md](ataques/01-controle-d
 
 - **Seletor igual não é função igual.** Colisões de seletor existem (4 bytes são poucos). Confirme pelo comportamento, não só pelo nome.
 - **O 4byte.directory e o OpenChain são colaborativos** (seção 1.4). Um nome resolvido pode ser de outra função que colide, ou de uma assinatura falsa registrada de propósito. Trate como pista.
+- **O Phalcon Explorer (seção 1.5) é um serviço externo e só cobre redes públicas suportadas** — não enxerga a chain local do Kurtosis. Além disso, é uma ferramenta de terceiros: não cole hashes/endereços sensíveis que você não queira associar publicamente a uma conta.
 - **Proxies escondem a lógica.** O bytecode do proxy só tem o `fallback` com `DELEGATECALL`. Analise também o contrato de implementação.
 - **Bytecode ofuscado.** Funções sem nome público e *selectors* calculados em tempo de execução escapam da lista simples. Nesses casos, a leitura de opcodes é obrigatória.
 - **Só teste em contratos seus ou em laboratório.** Chamar funções de contratos de terceiros sem autorização não é auditoria.

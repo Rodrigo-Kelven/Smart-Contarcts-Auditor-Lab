@@ -58,6 +58,22 @@ test('tesouraria: withdrawAll() por quem nao e o dono (simulado, nao drena)', as
   expect(passou, 'withdrawAll() de um nao-dono').toBe(VULN);
 });
 
+test('phishing: carteira usa tx.origin, isca drena so no modo vulneravel', async () => {
+  if (MOCK) return;
+  const t = await chainTools();
+  // vitima (t.otherWallet) implanta a propria carteira-vitima e vira a dona; atacante (t.wallet)
+  // implanta a isca apontando pra ela. Espelha TxOriginPhishing.t.sol (vm.prank(victim, victim)).
+  const name = MODE === 'vulnerable' ? 'TxOriginWallet' : 'TxOriginWalletFixed';
+  const victimWallet = await t.deployContract(t.otherWallet, name, name, [], t.parseEther('1'));
+  const attacker = await t.deployContract(t.wallet, 'PhishingAttacker', 'PhishingAttacker', [victimWallet, t.payer]);
+  const antes = await t.pub.getBalance({ address: t.payer });
+  const passou = await t.otherWallet.sendTransaction({ to: attacker, data: t.CLAIM_REWARD_SELECTOR })
+    .then(async (hash) => { await t.pub.waitForTransactionReceipt({ hash }); return true; })
+    .catch(() => false);
+  expect(passou, 'claimReward() assinado pela vitima').toBe(VULN);
+  if (VULN) expect(await t.pub.getBalance({ address: t.payer }) > antes, 'atacante recebeu o ETH').toBe(true);
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

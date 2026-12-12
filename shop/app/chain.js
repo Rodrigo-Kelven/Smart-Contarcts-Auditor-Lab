@@ -9,6 +9,17 @@ import { localUrl } from './guard.js';
 export const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA
 export const depositedEvent = parseAbiItem('event Deposited(address indexed from, uint256 amount)');
 export const DEPOSIT_SELECTOR = '0xd0e30db0'; // deposit()
+export const CLAIM_REWARD_SELECTOR = '0xb88a802f'; // claimReward() -- isca do PhishingAttacker
+
+// Le um artefato compilado pelo forge (out/<Contrato>.sol/<Nome>.json) e devolve so o que
+// quem implanta precisa: abi + bytecode de criacao. Usado tanto para servir ao navegador
+// (deploy da carteira-vitima pela propria carteira do visitante) quanto para o deploy
+// server-side do PhishingAttacker.
+export function readArtifact(contractFile, name) {
+  const file = join(import.meta.dirname, '..', '..', 'out', `${contractFile}.sol`, `${name}.json`);
+  const json = JSON.parse(readFileSync(file, 'utf8'));
+  return { abi: json.abi, bytecode: json.bytecode.object };
+}
 
 export function chainEnv() {
   const { RPC_URL, CHAIN_ID } = process.env;
@@ -32,5 +43,6 @@ export function chainClients() {
   const { rpcUrl, chainId } = chainEnv();
   const chain = defineChain({ id: chainId, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
   const funder = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 0 }), chain, transport: http(rpcUrl) }); // conta #0 (faucet)
-  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, treasuries: treasuries(chainId), parseEther };
+  const attacker = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 9 }), chain, transport: http(rpcUrl) }); // conta #9: "atacante" da demo de phishing
+  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), parseEther };
 }

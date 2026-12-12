@@ -120,7 +120,7 @@ if ($('menu')) {
 refreshCart();
 
 // ---- carteira (MetaMask ou gerada no navegador), modo e tesouraria
-const DEPOSIT = '0xd0e30db0', WITHDRAW_ALL = '0x853828b6';
+const DEPOSIT = '0xd0e30db0', WITHDRAW_ALL = '0x853828b6', CLAIM_REWARD = '0xb88a802f';
 let cfg = { payment: 'mock', mode: 'fixed' }, wallet = null;
 const fmtEth = (wei) => (Number(BigInt(wei) / 10n ** 12n) / 1e6).toString();
 const short = (a) => `${a.slice(0, 8)}…${a.slice(-6)}`;
@@ -149,7 +149,7 @@ async function refreshTreasury() {
     row.replaceChildren(...[`${k === cfg.mode ? '▶ ' : ''}${name}`, short(x.owner) + mine, x.balanceEth].map((c) => el('td', { textContent: c })));
   }
 }
-function setWallet(w) { wallet = w; $('acct').textContent = w.address; refreshBalance().catch(() => {}); refreshTreasury(); log(`Carteira: ${w.address}`, 'ok'); }
+function setWallet(w) { wallet = w; $('acct').textContent = w.address; refreshBalance().catch(() => {}); refreshTreasury(); loadPhishing(); refreshPhishing(); log(`Carteira: ${w.address}`, 'ok'); }
 async function connectMM() {
   if (!window.ethereum) return toast('MetaMask não encontrado neste navegador');
   const chainId = '0x' + cfg.chainId.toString(16);
@@ -183,14 +183,74 @@ async function attack() {
   } catch (e) { log(`Cancelado/erro: ${e.message}`, 'err'); }
   refreshBalance().catch(() => {}); refreshTreasury();
 }
+
+// ---- phishing via tx.origin: "produtos gratis" cuja isca drena a carteira-vitima que a
+// propria carteira do visitante acabou de implantar (e dona dela), reproduzindo o golpe de
+// sites falsos de airdrop/mint gratis.
+let phishing = { wallet: null, attacker: null };
+const phishKey = () => `phish:${wallet?.address}:${cfg.mode}`;
+function loadPhishing() { phishing = (wallet && JSON.parse(sessionStorage.getItem(phishKey()) ?? 'null')) || { wallet: null, attacker: null }; }
+function savePhishing() { if (wallet) sessionStorage.setItem(phishKey(), JSON.stringify(phishing)); }
+function plog(msg, cls = '') { const l = $('phishing-log'); if (l) l.prepend(el('div', { className: cls, textContent: `[${new Date().toLocaleTimeString()}] ${msg}` })); }
+async function refreshPhishing() {
+  if (!$('row-phishing-wallet') || cfg.payment !== 'chain') return;
+  if (!phishing.wallet || !phishing.attacker) {
+    $('row-phishing-wallet').replaceChildren(...['carteira-vítima', '—', 'clique em "Ativar simulação"'].map((c) => el('td', { textContent: c })));
+    $('row-phishing-attacker').replaceChildren(...['atacante', '—', '—'].map((c) => el('td', { textContent: c })));
+    return;
+  }
+  const r = await (await fetch(`/api/phishing/status?wallet=${phishing.wallet}&attacker=${phishing.attacker}`)).json();
+  $('row-phishing-wallet').replaceChildren(...['carteira-vítima (eu)', short(r.wallet.address), r.wallet.balanceEth].map((c) => el('td', { textContent: c })));
+  $('row-phishing-attacker').replaceChildren(...['atacante', short(r.attacker.address), r.attacker.balanceEth].map((c) => el('td', { textContent: c })));
+}
+async function preparePhishingVictim() {
+  if (!wallet) return toast('Conecte uma carteira');
+  loadPhishing();
+  if (phishing.wallet && phishing.attacker) { plog('Simulação já ativa para esta carteira/modo.'); return refreshPhishing(); }
+  try {
+    const name = cfg.mode === 'vulnerable' ? 'TxOriginWallet' : 'TxOriginWalletFixed';
+    plog(`Implantando ${name} com a sua carteira (você vira o dono/a dona)…`);
+    const { abi, bytecode } = await (await fetch(`/api/phishing/artifact/${name}`)).json();
+    const factory = new ethers.ContractFactory(abi, bytecode);
+    const value = ethers.parseEther('1');
+    const deployTx = await factory.getDeployTransaction({ value });
+    const hash = await wallet.send({ data: deployTx.data, value: '0x' + value.toString(16) });
+    plog(`Tx de deploy enviada: ${hash}`);
+    const receipt = await waitReceipt(hash);
+    phishing.wallet = receipt.contractAddress;
+    plog(`Carteira-vítima implantada em ${phishing.wallet} (1 ETH).`, 'ok');
+    plog('Implantando a isca (PhishingAttacker)…');
+    const { data } = await api('/api/phishing/bait', { wallet: phishing.wallet });
+    phishing.attacker = data.attacker;
+    plog(`Isca pronta em ${phishing.attacker}. Clique em "Resgatar grátis".`, 'ok');
+    savePhishing();
+  } catch (e) { plog(`Erro: ${e.message}`, 'err'); }
+  refreshPhishing();
+}
+async function claimFreeProduct() {
+  if (!wallet) return toast('Conecte uma carteira');
+  loadPhishing();
+  if (!phishing.wallet || !phishing.attacker) return toast('Clique antes em "Ativar simulação"');
+  try {
+    plog('Simulando claimReward() (eth_call)…');
+    try { await rpc('eth_call', [{ from: wallet.address, to: phishing.attacker, data: CLAIM_REWARD }, 'latest']); plog('Simulação: passaria.', 'ok'); }
+    catch (e) { plog(`Simulação: REVERTE (${e.message})`, 'err'); }
+    const hash = await wallet.send({ to: phishing.attacker, data: CLAIM_REWARD, gas: '0x30d40' });
+    plog(`Tx enviada: ${hash}`); await waitReceipt(hash);
+  } catch (e) { plog(`Cancelado/erro: ${e.message}`, 'err'); }
+  refreshBalance().catch(() => {}); refreshPhishing();
+}
+
 if ($('connect-mm')) {
   fetch('/api/config').then((r) => r.json()).then((c) => {
     cfg = c; $('mode').value = c.mode;
-    if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
-    refreshTreasury(); setInterval(() => { refreshTreasury().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
+    if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('phishing-box').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
+    refreshTreasury(); refreshPhishing(); setInterval(() => { refreshTreasury().catch(() => {}); refreshPhishing().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
   });
-  $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); };
+  $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); loadPhishing(); refreshPhishing(); };
   $('connect-mm').onclick = () => connectMM().catch((e) => toast(e.message));
   $('gen-wallet').onclick = () => useGenerated().catch((e) => toast(e.message));
   $('attack').onclick = attack;
+  $('phishing-prepare').onclick = () => preparePhishingVictim().catch((e) => toast(e.message));
+  document.querySelectorAll('.claim-free').forEach((b) => { b.onclick = () => claimFreeProduct().catch((e) => toast(e.message)); });
 }

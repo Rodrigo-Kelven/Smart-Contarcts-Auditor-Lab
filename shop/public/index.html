@@ -62,6 +62,17 @@
       <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
       <pre id="log" class="mono"></pre>
     </section>
+    <section class="treasury phishing" id="phishing-box">
+      <h3>🎁 Produtos grátis (isca de phishing)</h3>
+      <p><small>A carteira de teste usa <code>tx.origin</code> em vez de <code>msg.sender</code> para autorizar saques. "Resgatar" chama um contrato-isca que, por trás, drena SUA carteira-vítima de teste &mdash; o mesmo golpe de sites falsos de airdrop.</small></p>
+      <ul class="grid">
+        <li class="dish"><div class="body"><b>🎧 Fone Bluetooth</b><span class="desc">Resgate grátis, só hoje.</span><span class="price">GRÁTIS 🎁</span></div><button type="button" class="claim-free bad">Resgatar grátis</button></li>
+        <li class="dish"><div class="body"><b>🧢 Boné edição especial</b><span class="desc">Oferta exclusiva para você.</span><span class="price">GRÁTIS 🎁</span></div><button type="button" class="claim-free bad">Resgatar grátis</button></li>
+      </ul>
+      <button type="button" id="phishing-prepare">Ativar simulação (criar minha carteira-vítima)</button>
+      <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-phishing-wallet"></tr><tr id="row-phishing-attacker"></tr></table>
+      <pre id="phishing-log" class="mono"></pre>
+    </section>
   </aside>
 </div>
 <div id="toasts" aria-live="polite"></div>

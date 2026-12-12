@@ -7,7 +7,7 @@ Dependências: `viem`, `ethers` (só o bundle UMD do navegador, para a carteira 
 ## Estrutura
 
 - `server.js`: entrada. **Uma só loja** na porta 3001 (`SHOP_PORT` muda). O seletor "Contratos: vulneráveis / corrigidos" do topo escolhe o modo da sessão; `SHOP_MODE=vulnerable|fixed` só define o modo inicial.
-- `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas. Também expõe `/api/config`, `/api/mode`, `/api/treasury`, `/api/faucet` (conta #0, só local) e `/api/rpc` (proxy JSON-RPC com lista fechada de métodos).
+- `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas. Também expõe `/api/config`, `/api/mode`, `/api/treasury`, `/api/faucet` (conta #0, só local), `/api/rpc` (proxy JSON-RPC com lista fechada de métodos) e `/api/phishing/*` (painel de phishing via `tx.origin`, abaixo).
 - `app/chain.js`: endereços de `UnprotectedTreasury` e `UnprotectedTreasuryFixed` (vêm do `broadcast/`) e cliente do RPC. O pedido é pago em **ETH** (1 unidade do catálogo = 0,01 ETH) com `deposit()` na tesouraria do modo.
 - `e2e/`: `purchase.spec.js` (compra normal) e `proofs.spec.js` (as 4 provas).
 
@@ -49,3 +49,7 @@ Os scripts sobem e derrubam o servidor sozinhos. Uma prova só: `npm run e2e:att
 ## Exploração da tesouraria (a parte nova)
 
 Depois de pagar, o ETH dos pedidos fica na tesouraria. O painel "🏦 Tesouraria da loja" mostra dono e saldo e tem o botão **Atacar `withdrawAll()`** com a carteira conectada (por exemplo a sua `0x053E…`): no modo **vulnerável** a chamada passa e drena o dinheiro dos clientes; no **corrigido** reverte com `OwnableUnauthorizedAccount`. Os mesmos contratos são atacados no Wallet Lab (`docs/WALLET.md`).
+
+## Phishing via `tx.origin` ("produtos grátis")
+
+O painel "🎁 Produtos grátis" simula o golpe clássico de airdrop/mint falso: ao clicar em **Ativar simulação**, a sua própria carteira conectada (MetaMask ou gerada) implanta uma `TxOriginWallet`/`TxOriginWalletFixed` com 1 ETH e vira a dona dela de verdade (quem faz o deploy é o `owner`). O servidor então implanta a isca (`PhishingAttacker`) apontando para essa carteira. Clicar em **Resgatar grátis** chama `claimReward()` na isca: no modo **vulnerável**, a checagem `tx.origin == owner` passa (quem assinou foi você) e a sua carteira-vítima é drenada para o endereço "atacante"; no **corrigido**, a carteira usa `msg.sender` e a chamada reverte com `"nao autorizado"`. Explicação completa em `docs/COMO-OS-ATAQUES-FUNCIONAM.md`.
