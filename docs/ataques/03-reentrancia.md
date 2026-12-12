@@ -4,6 +4,9 @@ Nível: precisa de **um contrato atacante** com uma função `receive()`/`fallba
 volta o contrato-alvo. É o bug clássico do hack do The DAO (2016) e um dos motivos pelos quais
 Ethereum teve o hard fork controverso que originou o Ethereum Classic.
 
+* Lembrar de anotar que o dinheiro que eu com minha wallet (metamask) insiro em qualquer pool de liquidez que nao esteja corrijida, os atacantes, wallets ou contratos, que recebem, porque eles "substituiram" o fluxo, fazendo com que solicitem saques em sequência, fazendo com que a validação de recebimento do saque do pool de liquidez seja "burlada" por falha de estrutura de fluxo.
+Resumindo, qunado realizo uma transação inserindo ETH na pool, o atacante que recebe. 
+
 ## Resumo
 `ReentrancyVault.withdraw()` manda o ETH do usuário (chamada externa, `INTERACTION`) **antes** de
 zerar o saldo dele em `balances` (`EFFECT`). Isso viola o padrão **Checks-Effects-Interactions
