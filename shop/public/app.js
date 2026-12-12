@@ -149,7 +149,7 @@ async function refreshTreasury() {
     row.replaceChildren(...[`${k === cfg.mode ? '▶ ' : ''}${name}`, short(x.owner) + mine, x.balanceEth].map((c) => el('td', { textContent: c })));
   }
 }
-function setWallet(w) { wallet = w; $('acct').textContent = w.address; refreshBalance().catch(() => {}); refreshTreasury(); loadPhishing(); refreshPhishing(); log(`Carteira: ${w.address}`, 'ok'); }
+function setWallet(w) { wallet = w; $('acct').textContent = w.address; refreshBalance().catch(() => {}); refreshTreasury(); loadPhishing(); refreshPhishing(); refreshReentrancy(); log(`Carteira: ${w.address}`, 'ok'); }
 async function connectMM() {
   if (!window.ethereum) return toast('MetaMask não encontrado neste navegador');
   const chainId = '0x' + cfg.chainId.toString(16);
@@ -245,16 +245,57 @@ async function claimFreeProduct() {
   refreshBalance().catch(() => {}); refreshPhishing();
 }
 
+// ---- reentrancia: o cofre ja existe fixo (desde o Deploy.s.sol); a sua carteira implanta um
+// contrato atacante apontando pra ele e assina attack() -- o deposito+saque recursivo e feito
+// pelo proprio atacante dentro de UMA transacao.
+// Atacante SEMPRE novo a cada clique (nao reaproveitado): reentryCount em ReentrancyAttacker.sol
+// e um contador do CONTRATO, nao e resetado por chamada de attack() -- reusar um atacante ja
+// usado deixaria pouca ou nenhuma reentrada sobrando no 2o clique em diante.
+let lastAttacker = null;
+function rlog(msg, cls = '') { const l = $('reentrancy-log'); if (l) l.prepend(el('div', { className: cls, textContent: `[${new Date().toLocaleTimeString()}] ${msg}` })); }
+async function refreshReentrancy() {
+  if (!$('row-reentrancy-vault') || cfg.payment !== 'chain') return;
+  const vault = cfg.vaults[cfg.mode];
+  const qs = lastAttacker ? `?vault=${vault}&attacker=${lastAttacker}` : `?vault=${vault}`;
+  const r = await (await fetch(`/api/reentrancy/status${qs}`)).json();
+  $('row-reentrancy-vault').replaceChildren(...['cofre', short(r.vault.address), r.vault.balanceEth].map((c) => el('td', { textContent: c })));
+  $('row-reentrancy-attacker').replaceChildren(...['atacante (eu)', r.attacker ? short(r.attacker.address) : '—', r.attacker ? r.attacker.balanceEth : 'clique em "Atacar"'].map((c) => el('td', { textContent: c })));
+}
+async function attackReentrancy() {
+  if (!wallet) return toast('Conecte uma carteira');
+  try {
+    const vault = cfg.vaults[cfg.mode];
+    rlog(`Implantando um ReentrancyAttacker novo apontando para o cofre ${short(vault)}…`);
+    const { abi, bytecode } = await (await fetch('/api/reentrancy/artifact/ReentrancyAttacker')).json();
+    const factory = new ethers.ContractFactory(abi, bytecode);
+    const deployTx = await factory.getDeployTransaction(vault);
+    const deployHash = await wallet.send({ data: deployTx.data });
+    rlog(`Tx de deploy enviada: ${deployHash}`);
+    const receipt = await waitReceipt(deployHash, rlog);
+    lastAttacker = receipt.contractAddress;
+    rlog(`Atacante implantado em ${lastAttacker}.`, 'ok');
+
+    rlog('Chamando attack() com 1 ETH (deposita e já dispara o 1º saque; receive() reentra sozinho enquanto o cofre deixar)…');
+    const iface = new ethers.Interface(abi);
+    const data = iface.encodeFunctionData('attack');
+    const value = ethers.parseEther('1');
+    const hash = await wallet.send({ to: lastAttacker, data, value: '0x' + value.toString(16), gas: '0x7a1200' });
+    rlog(`Tx enviada: ${hash}`); await waitReceipt(hash, rlog);
+  } catch (e) { rlog(`Cancelado/erro: ${e.message}`, 'err'); }
+  refreshBalance().catch(() => {}); refreshReentrancy();
+}
+
 if ($('connect-mm')) {
   fetch('/api/config').then((r) => r.json()).then((c) => {
     cfg = c; $('mode').value = c.mode;
-    if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('phishing-box').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
-    refreshTreasury(); refreshPhishing(); setInterval(() => { refreshTreasury().catch(() => {}); refreshPhishing().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
+    if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('phishing-box').hidden = true; $('reentrancy-box').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
+    refreshTreasury(); refreshPhishing(); refreshReentrancy(); setInterval(() => { refreshTreasury().catch(() => {}); refreshPhishing().catch(() => {}); refreshReentrancy().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
   });
-  $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); loadPhishing(); refreshPhishing(); };
+  $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); loadPhishing(); refreshPhishing(); lastAttacker = null; refreshReentrancy(); };
   $('connect-mm').onclick = () => connectMM().catch((e) => toast(e.message));
   $('gen-wallet').onclick = () => useGenerated().catch((e) => toast(e.message));
   $('attack').onclick = attack;
   $('phishing-prepare').onclick = () => preparePhishingVictim().catch((e) => toast(e.message));
   document.querySelectorAll('.claim-free').forEach((b) => { b.onclick = () => claimFreeProduct().catch((e) => toast(e.message)); });
+  $('reentrancy-attack').onclick = () => attackReentrancy().catch((e) => toast(e.message));
 }

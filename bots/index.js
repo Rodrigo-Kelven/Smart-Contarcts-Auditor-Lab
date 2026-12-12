@@ -98,6 +98,13 @@ const lendAbi = parseAbi([
   'function totalBorrows() view returns (uint256)',
 ]);
 const twapAbi = parseAbi(['function snapTime() view returns (uint256)', 'function period() view returns (uint256)', 'function update()']);
+// Pools de ETH do ataque de reentrancia (3 instancias de ReentrancyVault, so para os bots
+// manterem o saldo vivo -- deposit() nao recebe parametro, withdraw() saca TUDO do chamador).
+const poolAbi = parseAbi([
+  'function deposit() payable',
+  'function withdraw()',
+  'function balanceOf(address) view returns (uint256)',
+]);
 const vaultAbi = parseAbi([
   'function deposit(uint256,address) returns (uint256)',
   'function redeem(uint256,address,address) returns (uint256)',
@@ -128,6 +135,7 @@ const factory = nth(prot, 'MiniSwapFactory');
 const twap = nth(prot, 'TwapPriceSource');
 const lends = [nth(prot, 'MiniLend', 0), nth(prot, 'MiniLend', 1)]; // [vulneravel/spot, corrigido/TWAP]
 const vaults = [nth(prot, 'MiniVaultVulnerable'), nth(prot, 'MiniVaultFixed')];
+const pools = [nth(dep, 'ReentrancyVault', 0), nth(dep, 'ReentrancyVault', 1), nth(dep, 'ReentrancyVault', 2)]; // pools Alfa/Beta/Gama
 
 // ---------------------------------------------------------------- clientes
 const chain = defineChain({
@@ -264,6 +272,15 @@ const actions = [
     const v = pick(vaults); const s = await read(v, vaultAbi, 'balanceOf', [b.address]);
     if (s === 0n) return;
     await run(b, 'vault-', `resgata ${fmt(s / 2n)} cotas do vault`, () => send(b, v, vaultAbi, 'redeem', [s / 2n, b.address, b.address]));
+  }],
+  [3, 'pool+', async (b) => {
+    const p = pick(pools); const v = units(between(0.05, 0.5));
+    await run(b, 'pool+', `deposita ${fmt(v)} ETH na pool de reentrancia ${p.slice(0, 8)}`, () => send(b, p, poolAbi, 'deposit', [], v));
+  }],
+  [2, 'pool-', async (b) => {
+    const p = pick(pools); const s = await read(p, poolAbi, 'balanceOf', [b.address]);
+    if (s === 0n) return;
+    await run(b, 'pool-', `saca ${fmt(s)} ETH da pool de reentrancia ${p.slice(0, 8)}`, () => send(b, p, poolAbi, 'withdraw', []));
   }],
 ];
 if (PROFILE === 'transfers') actions.splice(2); // so 'eth' e 'token' (as duas primeiras)

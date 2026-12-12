@@ -73,6 +73,16 @@
       <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-phishing-wallet"></tr><tr id="row-phishing-attacker"></tr></table>
       <pre id="phishing-log" class="mono"></pre>
     </section>
+    <section class="treasury reentrancy" id="reentrancy-box">
+      <h3>🏦 Cofre com reentrância</h3>
+      <p><small>O cofre manda o ETH antes de zerar o saldo interno (<code>withdraw()</code>). Um
+      contrato atacante usa o <code>receive()</code> para chamar <code>withdraw()</code> de novo
+      antes do saldo ser zerado, sacando várias vezes na mesma transação — o bug clássico do
+      The DAO (2016).</small></p>
+      <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-reentrancy-vault"></tr><tr id="row-reentrancy-attacker"></tr></table>
+      <button type="button" id="reentrancy-attack" class="bad">Atacar com contrato reentrante</button>
+      <pre id="reentrancy-log" class="mono"></pre>
+    </section>
   </aside>
 </div>
 <div id="toasts" aria-live="polite"></div>

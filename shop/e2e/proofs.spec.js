@@ -74,6 +74,19 @@ test('phishing: carteira usa tx.origin, isca drena so no modo vulneravel', async
   if (VULN) expect(await t.pub.getBalance({ address: t.payer }) > antes, 'atacante recebeu o ETH').toBe(true);
 });
 
+test('reentrancy: cofre manda ETH antes de zerar o saldo, atacante drena so no modo vulneravel', async () => {
+  if (MOCK) return;
+  const t = await chainTools();
+  // cofre ja existe fixo desde o Deploy.s.sol (nao precisa criar vitima, como no phishing).
+  const vault = t.vaults[MODE];
+  const attacker = await t.deployContract(t.wallet, 'ReentrancyAttacker', 'ReentrancyAttacker', [vault]);
+  const hash = await t.wallet.sendTransaction({ to: attacker, data: t.ATTACK_SELECTOR, value: t.parseEther('1') });
+  await t.pub.waitForTransactionReceipt({ hash });
+  const stolen = await t.pub.readContract({ address: attacker, abi: [{ name: 'stolenBalance', type: 'function', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] }], functionName: 'stolenBalance' });
+  // vulneravel: a reentrada drena mais do que o 1 ETH depositado. corrigido: so recebe o proprio deposito.
+  expect(stolen > t.parseEther('1'), `ETH roubado: ${stolen}`).toBe(VULN);
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

@@ -78,7 +78,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
 
     // ---- modo (vulneravel/corrigido) e dados da chain para o front
     if (req.method === 'GET' && p === '/api/config') {
-      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null });
+      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null });
     }
     if (req.method === 'POST' && p === '/api/mode') {
       const { mode: m } = await readBody();
@@ -117,6 +117,23 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
       if (!ADDR.test(String(wallet)) || !ADDR.test(String(attacker))) return send(400, { error: 'endereco invalido' });
       const [walletBalance, attackerBalance] = await Promise.all([chain.pub.getBalance({ address: wallet }), chain.pub.getBalance({ address: attacker })]);
       return send(200, { wallet: { address: wallet, balanceEth: formatEther(walletBalance) }, attacker: { address: attacker, balanceEth: formatEther(attackerBalance) } });
+    }
+    // ---- demo de reentrancia: o cofre ja existe fixo desde o Deploy.s.sol (nao precisa criar
+    // vitima); o visitante implanta o atacante e assina attack() com a propria carteira.
+    if (!mock && req.method === 'GET' && p.startsWith('/api/reentrancy/artifact/')) {
+      const name = p.slice('/api/reentrancy/artifact/'.length);
+      if (!['ReentrancyAttacker'].includes(name)) return send(400, { error: 'contrato nao permitido' });
+      return send(200, readArtifact(name, name));
+    }
+    if (!mock && req.method === 'GET' && p === '/api/reentrancy/status') {
+      const vault = url.searchParams.get('vault'), attacker = url.searchParams.get('attacker');
+      if (!ADDR.test(String(vault))) return send(400, { error: 'endereco invalido' });
+      if (attacker !== null && !ADDR.test(String(attacker))) return send(400, { error: 'endereco invalido' });
+      const [vaultBalance, attackerBalance] = await Promise.all([
+        chain.pub.getBalance({ address: vault }),
+        attacker ? chain.pub.getBalance({ address: attacker }) : Promise.resolve(null),
+      ]);
+      return send(200, { vault: { address: vault, balanceEth: formatEther(vaultBalance) }, attacker: attacker ? { address: attacker, balanceEth: formatEther(attackerBalance) } : null });
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
     if (!mock && req.method === 'POST' && p === '/api/faucet') {

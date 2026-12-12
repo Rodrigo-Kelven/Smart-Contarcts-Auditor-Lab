@@ -10,6 +10,7 @@ export const MNEMONIC = 'test test test test test test test test test test test 
 export const depositedEvent = parseAbiItem('event Deposited(address indexed from, uint256 amount)');
 export const DEPOSIT_SELECTOR = '0xd0e30db0'; // deposit()
 export const CLAIM_REWARD_SELECTOR = '0xb88a802f'; // claimReward() -- isca do PhishingAttacker
+export const ATTACK_SELECTOR = '0x9e5faafc'; // attack() -- ReentrancyAttacker (conferido com cast sig)
 
 // Le um artefato compilado pelo forge (out/<Contrato>.sol/<Nome>.json) e devolve so o que
 // quem implanta precisa: abi + bytecode de criacao. Usado tanto para servir ao navegador
@@ -39,10 +40,23 @@ export function treasuries(chainId) {
   throw new Error(`nao achei as treasuries em ${file}. O deploy ja terminou? (CHAIN_ID=${chainId})`);
 }
 
+// Cofres de reentrancia do Deploy.s.sol: ja existem fixos (diferente da carteira-vitima do
+// ataque de phishing, que cada visitante implanta do zero).
+export function vaults(chainId) {
+  const file = join(import.meta.dirname, '..', '..', 'broadcast', 'Deploy.s.sol', String(chainId), 'run-latest.json');
+  try {
+    const txs = JSON.parse(readFileSync(file, 'utf8')).transactions.filter((t) => t.transactionType === 'CREATE');
+    const find = (n) => txs.find((t) => t.contractName === n)?.contractAddress;
+    const out = { vulnerable: find('ReentrancyVault'), fixed: find('ReentrancyVaultFixed') };
+    if (out.vulnerable && out.fixed) return out;
+  } catch { /* cai no erro abaixo */ }
+  throw new Error(`nao achei os cofres de reentrancia em ${file}. O deploy ja terminou? (CHAIN_ID=${chainId})`);
+}
+
 export function chainClients() {
   const { rpcUrl, chainId } = chainEnv();
   const chain = defineChain({ id: chainId, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
   const funder = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 0 }), chain, transport: http(rpcUrl) }); // conta #0 (faucet)
   const attacker = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 9 }), chain, transport: http(rpcUrl) }); // conta #9: "atacante" da demo de phishing
-  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), parseEther };
+  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), parseEther };
 }

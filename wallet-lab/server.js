@@ -32,6 +32,11 @@ createServer((req, res) => {
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify({ rpc: RPC_URL, chainId: Number(CHAIN_ID), contracts: contracts() }));
     }
+    // Artefato do atacante de reentrancia (abi+bytecode), pro navegador implantar um novo a cada ataque.
+    if (req.url === '/artifact/ReentrancyAttacker.json') {
+      res.setHeader('content-type', 'application/json');
+      return res.end(readFileSync(join(root, 'out', 'ReentrancyAttacker.sol', 'ReentrancyAttacker.json')));
+    }
     if (req.url === '/' || req.url === '/index.html') {
       res.setHeader('content-type', 'text/html; charset=utf-8');
       return res.end(readFileSync(join(import.meta.dirname, 'index.html')));

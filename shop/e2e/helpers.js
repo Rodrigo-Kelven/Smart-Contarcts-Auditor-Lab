@@ -19,7 +19,7 @@ export const fakeHash = () => `0x${randomBytes(32).toString('hex')}`;
 
 // ---- pagamento on-chain real (so fora do modo mock): contas #7 e #8 da mnemonica PUBLICA do lab
 export async function chainTools() {
-  const { chainClients, MNEMONIC, DEPOSIT_SELECTOR, CLAIM_REWARD_SELECTOR, readArtifact } = await import('../app/chain.js');
+  const { chainClients, MNEMONIC, DEPOSIT_SELECTOR, CLAIM_REWARD_SELECTOR, ATTACK_SELECTOR, readArtifact } = await import('../app/chain.js');
   const { createWalletClient, http } = await import('viem');
   const { mnemonicToAccount } = await import('viem/accounts');
   const c = chainClients();
@@ -41,5 +41,5 @@ export async function chainTools() {
     const receipt = await c.pub.waitForTransactionReceipt({ hash });
     return receipt.contractAddress;
   };
-  return { deposit, other, otherWallet, payer: buyer.address, wallet, deployContract, parseEther: c.parseEther, CLAIM_REWARD_SELECTOR, treasuries: c.treasuries, pub: c.pub };
+  return { deposit, other, otherWallet, payer: buyer.address, wallet, deployContract, parseEther: c.parseEther, CLAIM_REWARD_SELECTOR, ATTACK_SELECTOR, treasuries: c.treasuries, vaults: c.vaults, pub: c.pub };
 }

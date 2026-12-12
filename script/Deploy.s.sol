@@ -73,12 +73,18 @@ contract Deploy is Script {
         tokenA.mint(address(poolFixed), 50_000e18);
         console2.log("LendingPoolFixed:", address(poolFixed));
 
-        // --- Cofres de reentrancia ---
-        ReentrancyVault vault = new ReentrancyVault();
+        // --- Pools de reentrancia (3 vulneraveis + 1 corrigida de comparacao) ---
+        ReentrancyVault poolAlfa = new ReentrancyVault();
+        ReentrancyVault poolBeta = new ReentrancyVault();
+        ReentrancyVault poolGama = new ReentrancyVault();
         ReentrancyVaultFixed vaultFixed = new ReentrancyVaultFixed();
-        vault.deposit{value: 5 ether}();
+        poolAlfa.deposit{value: 5 ether}();
+        poolBeta.deposit{value: 8 ether}();
+        poolGama.deposit{value: 3 ether}();
         vaultFixed.deposit{value: 5 ether}();
-        console2.log("ReentrancyVault:", address(vault));
+        console2.log("ReentrancyVault Pool Alfa:", address(poolAlfa));
+        console2.log("ReentrancyVault Pool Beta:", address(poolBeta));
+        console2.log("ReentrancyVault Pool Gama:", address(poolGama));
         console2.log("ReentrancyVaultFixed:", address(vaultFixed));
 
         // --- Carteiras tx.origin ---

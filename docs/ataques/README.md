@@ -7,7 +7,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 |---|---|---|
 | 1 | [Controle de acesso ausente](01-controle-de-acesso.md) | documentado |
 | 2 | [`tx.origin` / phishing](02-tx-origin.md) | documentado |
-| 3 | Reentrância | próximo |
+| 3 | [Reentrância](03-reentrancia.md) | documentado |
 | 4 | Overflow em `unchecked` | pendente |
 | 5 | Proxy não inicializado | pendente |
 | 6 | Replay de assinatura | pendente |
@@ -84,6 +84,21 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`phishing: ...`) e [`shop/e2e/helpers.js`](../../shop/e2e/helpers.js) (`chainTools`, `deployContract`) | - |
 | Documento | [`02-tx-origin.md`](02-tx-origin.md) | - |
 
+### Ataque 3: Reentrância
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/ReentrancyVault.sol`](../../src/vulnerable/ReentrancyVault.sol) | 43 |
+| Contrato corrigido | [`src/fixed/ReentrancyVaultFixed.sol`](../../src/fixed/ReentrancyVaultFixed.sol) | 46 |
+| Contrato atacante | [`src/exploits/ReentrancyAttacker.sol`](../../src/exploits/ReentrancyAttacker.sol) | 48 |
+| Teste Foundry | [`test/exploits/Reentrancy.t.sol`](../../test/exploits/Reentrancy.t.sol) (`test_ExploitDrainsVulnerableVault`, `test_ExploitFailsAgainstFixedVault`) | 77 |
+| Cenário | [`lab/scenarios/reentrancia.json`](../../lab/scenarios/reentrancia.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 1: reentrância) | - |
+| Wallet Lab (MetaMask) | **não implementado**: o Wallet Lab só tem o ataque 1. O equivalente é o painel da loja | - |
+| Loja (painel "Cofre com reentrância") | [`shop/public/index.html`](../../shop/public/index.html), [`shop/public/app.js`](../../shop/public/app.js); rotas `/api/reentrancy/*`, [`shop/app/shop.js`](../../shop/app/shop.js); [`shop/app/chain.js`](../../shop/app/chain.js) (`vaults`, `ATTACK_SELECTOR`) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`reentrancy: ...`) | - |
+| Documento | [`03-reentrancia.md`](03-reentrancia.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -102,6 +117,15 @@ local.
   "fix":    "forge test --match-path test/exploits/TxOriginPhishing.t.sol --match-test test_PhishingFailsAgainstFixedWallet -vv",
   "verify": "forge test --match-path test/exploits/TxOriginPhishing.t.sol",
   "live":   "./lab/demo.sh (opcao 2)"
+}
+```
+`lab/scenarios/reentrancia.json`:
+```json
+{
+  "attack": "forge test --match-path test/exploits/Reentrancy.t.sol --match-test test_ExploitDrainsVulnerableVault -vv",
+  "fix":    "forge test --match-path test/exploits/Reentrancy.t.sol --match-test test_ExploitFailsAgainstFixedVault -vv",
+  "verify": "forge test --match-path test/exploits/Reentrancy.t.sol",
+  "live":   "./lab/demo.sh (opcao 1)"
 }
 ```
 
