@@ -52,6 +52,23 @@ Por isso, procurar `PUSH4 <valor>` no bytecode dá a **lista das funções exter
 | `cast sig "<assinatura>"` | calcula o seletor de uma assinatura |
 | `cast selectors <bytecode>` | lista os seletores presentes no bytecode |
 
+### 1.4 Bancos de assinaturas online
+
+O seletor é um hash, então não dá para "desfazer" `0x853828b6` e chegar ao nome. Os bancos abaixo guardam assinaturas já conhecidas: você cola o seletor e eles devolvem a assinatura original (`0x853828b6` → `withdrawAll()`). São gratuitos.
+
+| Banco | Endereço | Observação |
+|---|---|---|
+| 4byte.directory | <https://www.4byte.directory/> | Colaborativo: qualquer pessoa registra assinaturas. É a base que o `cast 4byte` consulta. |
+| OpenChain Signature Database | <https://openchain.xyz/signatures> | Alternativa com busca por seletor e por assinatura, também consultável por API. |
+
+Como usar:
+
+1. Cole o seletor (ex.: `0x853828b6`) no campo de busca do site.
+2. Leia a assinatura devolvida. Se houver **mais de uma**, há colisão ou assinaturas falsas registradas: veja a seção 6.
+3. Para conferir, calcule o caminho inverso: `cast sig "withdrawAll()"` deve dar o mesmo seletor.
+
+Se o seletor não aparece em nenhum banco, a função provavelmente é personalizada. Nesse caso, só a leitura dos opcodes (seção 3.5) mostra o que ela faz.
+
 ---
 
 ## 2. Diagnóstico de um bytecode real
@@ -211,7 +228,7 @@ Veja o passo a passo em [ataques/01-controle-de-acesso.md](ataques/01-controle-d
 ## 6. Cuidados com a análise de bytecode
 
 - **Seletor igual não é função igual.** Colisões de seletor existem (4 bytes são poucos). Confirme pelo comportamento, não só pelo nome.
-- **O `4byte.directory` é colaborativo.** Um nome resolvido pode ser de outra função que colide. Trate como pista.
+- **O 4byte.directory e o OpenChain são colaborativos** (seção 1.4). Um nome resolvido pode ser de outra função que colide, ou de uma assinatura falsa registrada de propósito. Trate como pista.
 - **Proxies escondem a lógica.** O bytecode do proxy só tem o `fallback` com `DELEGATECALL`. Analise também o contrato de implementação.
 - **Bytecode ofuscado.** Funções sem nome público e *selectors* calculados em tempo de execução escapam da lista simples. Nesses casos, a leitura de opcodes é obrigatória.
 - **Só teste em contratos seus ou em laboratório.** Chamar funções de contratos de terceiros sem autorização não é auditoria.
