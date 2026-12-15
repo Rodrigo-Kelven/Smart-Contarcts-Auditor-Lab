@@ -8,7 +8,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 1 | [Controle de acesso ausente](01-controle-de-acesso.md) | documentado |
 | 2 | [`tx.origin` / phishing](02-tx-origin.md) | documentado |
 | 3 | [Reentrância](03-reentrancia.md) | documentado |
-| 4 | Overflow em `unchecked` | pendente |
+| 4 | [Overflow em `unchecked`](04-overflow-unchecked.md) | documentado |
 | 5 | Proxy não inicializado | pendente |
 | 6 | Replay de assinatura | pendente |
 | 7 | Inflação do primeiro depositor | pendente |
@@ -99,6 +99,20 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`reentrancy: ...`) | - |
 | Documento | [`03-reentrancia.md`](03-reentrancia.md) | - |
 
+### Ataque 4: Overflow em `unchecked`
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/UncheckedBatchToken.sol`](../../src/vulnerable/UncheckedBatchToken.sol) | 27 |
+| Contrato corrigido | [`src/fixed/UncheckedBatchTokenFixed.sol`](../../src/fixed/UncheckedBatchTokenFixed.sol) | 21 |
+| Contrato atacante | nenhum: chamada comum de `batchTransfer` | - |
+| Teste Foundry | [`test/exploits/NewScenarios.t.sol`](../../test/exploits/NewScenarios.t.sol) (`UncheckedOverflowTest`) | - |
+| Cenário | [`lab/scenarios/overflow_unchecked.json`](../../lab/scenarios/overflow_unchecked.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 5: overflow) | - |
+| Loja (card "Overflow em unchecked") | [`shop/public/app.js`](../../shop/public/app.js) (tabela `ATTACKS`), [`shop/app/chain.js`](../../shop/app/chain.js) (`deployed`, `lab`) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`overflow: ...`) | - |
+| Documento | [`04-overflow-unchecked.md`](04-overflow-unchecked.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -135,6 +149,6 @@ local.
 |---|---|---|
 | Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
 | Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
-| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (ataque 2) | sim |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; o ataque 4 é a opção 5) | sim |
 | Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
 | Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |

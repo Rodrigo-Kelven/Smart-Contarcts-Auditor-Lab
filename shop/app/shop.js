@@ -78,7 +78,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
 
     // ---- modo (vulneravel/corrigido) e dados da chain para o front
     if (req.method === 'GET' && p === '/api/config') {
-      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null });
+      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null, lab: chain?.lab ?? null });
     }
     if (req.method === 'POST' && p === '/api/mode') {
       const { mode: m } = await readBody();

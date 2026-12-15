@@ -41,5 +41,5 @@ export async function chainTools() {
     const receipt = await c.pub.waitForTransactionReceipt({ hash });
     return receipt.contractAddress;
   };
-  return { deposit, other, otherWallet, payer: buyer.address, wallet, deployContract, parseEther: c.parseEther, CLAIM_REWARD_SELECTOR, ATTACK_SELECTOR, treasuries: c.treasuries, vaults: c.vaults, pub: c.pub };
+  return { deposit, other, otherWallet, payer: buyer.address, wallet, deployContract, parseEther: c.parseEther, CLAIM_REWARD_SELECTOR, ATTACK_SELECTOR, treasuries: c.treasuries, vaults: c.vaults, lab: c.lab, pub: c.pub };
 }

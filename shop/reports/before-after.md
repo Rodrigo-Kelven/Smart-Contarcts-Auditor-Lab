@@ -1,6 +1,6 @@
 # Loja didatica: antes e depois
 
-Gerado em 2026-12-11T20:19:39.909Z (loja ficticia em 127.0.0.1).
+Gerado em 2026-12-15T13:54:34.183Z (loja ficticia em 127.0.0.1).
 
 | Falha | OWASP | Antes (vulnerable, prova) | Depois (fixed, prova) |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Gerado em 2026-12-11T20:19:39.909Z (loja ficticia em 127.0.0.1).
 | IDOR em GET /orders/:id | A01 Broken Access Control | EXPLORADA | BLOQUEADA |
 | Pagamento on-chain nao conferido | A04/A08 Integridade | EXPLORADA | BLOQUEADA |
 | XSS refletido na busca | A03 Injection | EXPLORADA | BLOQUEADA |
+| Overflow em unchecked (token) | SWC-101 Integer Overflow | EXPLORADA | BLOQUEADA |
 
 Compra normal: vulnerable PASS, fixed PASS (na fase fixed: PASS).
 

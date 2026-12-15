@@ -28,29 +28,35 @@ export function chainEnv() {
   return { rpcUrl: localUrl(RPC_URL, 'RPC_URL'), chainId: Number(CHAIN_ID) };
 }
 
+// Contratos criados por um script de deploy (CREATE, na ordem): broadcast/<script>/<chainId>/run-latest.json.
+export function deployed(chainId, script = 'Deploy.s.sol') {
+  const file = join(import.meta.dirname, '..', '..', 'broadcast', script, String(chainId), 'run-latest.json');
+  try { return JSON.parse(readFileSync(file, 'utf8')).transactions.filter((t) => t.transactionType === 'CREATE'); }
+  catch { throw new Error(`nao achei ${file}. O deploy ja terminou? (CHAIN_ID=${chainId})`); }
+}
+const pick = (txs, name) => txs.find((t) => t.contractName === name)?.contractAddress;
+const pair = (txs, vulnerable, fixed) => ({ vulnerable: pick(txs, vulnerable), fixed: pick(txs, fixed) });
+
 // Treasuries do Deploy.s.sol: quem recebe o ETH dos pedidos (vulneravel ou corrigida, conforme o modo).
 export function treasuries(chainId) {
-  const file = join(import.meta.dirname, '..', '..', 'broadcast', 'Deploy.s.sol', String(chainId), 'run-latest.json');
-  try {
-    const txs = JSON.parse(readFileSync(file, 'utf8')).transactions.filter((t) => t.transactionType === 'CREATE');
-    const find = (n) => txs.find((t) => t.contractName === n)?.contractAddress;
-    const out = { vulnerable: find('UnprotectedTreasury'), fixed: find('UnprotectedTreasuryFixed') };
-    if (out.vulnerable && out.fixed) return out;
-  } catch { /* cai no erro abaixo */ }
-  throw new Error(`nao achei as treasuries em ${file}. O deploy ja terminou? (CHAIN_ID=${chainId})`);
+  const out = pair(deployed(chainId), 'UnprotectedTreasury', 'UnprotectedTreasuryFixed');
+  if (!out.vulnerable || !out.fixed) throw new Error(`nao achei as treasuries no deploy (CHAIN_ID=${chainId})`);
+  return out;
 }
 
 // Cofres de reentrancia do Deploy.s.sol: ja existem fixos (diferente da carteira-vitima do
 // ataque de phishing, que cada visitante implanta do zero).
 export function vaults(chainId) {
-  const file = join(import.meta.dirname, '..', '..', 'broadcast', 'Deploy.s.sol', String(chainId), 'run-latest.json');
-  try {
-    const txs = JSON.parse(readFileSync(file, 'utf8')).transactions.filter((t) => t.transactionType === 'CREATE');
-    const find = (n) => txs.find((t) => t.contractName === n)?.contractAddress;
-    const out = { vulnerable: find('ReentrancyVault'), fixed: find('ReentrancyVaultFixed') };
-    if (out.vulnerable && out.fixed) return out;
-  } catch { /* cai no erro abaixo */ }
-  throw new Error(`nao achei os cofres de reentrancia em ${file}. O deploy ja terminou? (CHAIN_ID=${chainId})`);
+  const out = pair(deployed(chainId), 'ReentrancyVault', 'ReentrancyVaultFixed');
+  if (!out.vulnerable || !out.fixed) throw new Error(`nao achei os cofres de reentrancia no deploy (CHAIN_ID=${chainId})`);
+  return out;
+}
+
+// Alvos fixos dos ataques 4 a 12 (so os que o Deploy.s.sol cria). Podem faltar se a chain foi
+// implantada antes deles: a loja nao cai, o painel avisa para reimplantar.
+export function lab(chainId) {
+  const txs = deployed(chainId);
+  return { unchecked: pair(txs, 'UncheckedBatchToken', 'UncheckedBatchTokenFixed') };
 }
 
 export function chainClients() {
@@ -58,5 +64,5 @@ export function chainClients() {
   const chain = defineChain({ id: chainId, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
   const funder = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 0 }), chain, transport: http(rpcUrl) }); // conta #0 (faucet)
   const attacker = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 9 }), chain, transport: http(rpcUrl) }); // conta #9: "atacante" da demo de phishing
-  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), parseEther };
+  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), lab: lab(chainId), parseEther };
 }

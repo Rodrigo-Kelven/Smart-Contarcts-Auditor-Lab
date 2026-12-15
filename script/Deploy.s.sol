@@ -14,6 +14,8 @@ import {UnprotectedTreasury} from "../src/vulnerable/UnprotectedTreasury.sol";
 import {UnprotectedTreasuryFixed} from "../src/fixed/UnprotectedTreasuryFixed.sol";
 import {LendingPoolVulnerable} from "../src/vulnerable/LendingPoolVulnerable.sol";
 import {LendingPoolFixed} from "../src/fixed/LendingPoolFixed.sol";
+import {UncheckedBatchToken} from "../src/vulnerable/UncheckedBatchToken.sol";
+import {UncheckedBatchTokenFixed} from "../src/fixed/UncheckedBatchTokenFixed.sol";
 
 /// @title Deploy
 /// @notice Script de implantação do laboratório inteiro na chain local do laboratório.
@@ -98,6 +100,12 @@ contract Deploy is Script {
         UnprotectedTreasuryFixed treasuryFixed = new UnprotectedTreasuryFixed{value: 5 ether}();
         console2.log("UnprotectedTreasury:", address(treasury));
         console2.log("UnprotectedTreasuryFixed:", address(treasuryFixed));
+
+        // --- Tokens com batchTransfer (overflow em unchecked), supply 0: o atacante nao tem saldo ---
+        UncheckedBatchToken batchToken = new UncheckedBatchToken(0);
+        UncheckedBatchTokenFixed batchTokenFixed = new UncheckedBatchTokenFixed(0);
+        console2.log("UncheckedBatchToken:", address(batchToken));
+        console2.log("UncheckedBatchTokenFixed:", address(batchTokenFixed));
 
         // --- Financia a wallet real (celular), se informada ---
         if (walletToFund != address(0)) {

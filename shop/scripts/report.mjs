@@ -19,6 +19,7 @@ const rows = [
   ['idor', 'IDOR em GET /orders/:id', 'A01 Broken Access Control'],
   ['pagamento', 'Pagamento on-chain nao conferido', 'A04/A08 Integridade'],
   ['xss', 'XSS refletido na busca', 'A03 Injection'],
+  ['overflow', 'Overflow em unchecked (token)', 'SWC-101 Integer Overflow'],
 ].map(([k, n, o]) => `| ${n} | ${o} | ${status(attack, k, 'before')} | ${status(fixed, k, 'after')} |`);
 const md = `# Loja didatica: antes e depois
 
