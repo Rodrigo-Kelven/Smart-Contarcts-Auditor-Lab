@@ -42,6 +42,11 @@ function buildDex() {
       el('div', { id: 'lp-info', className: 'mono' }),
       el('hr'), el('b', { textContent: 'Nova pool' }), el('select', { id: 'np-a' }), el('select', { id: 'np-b' }),
       el('button', { type: 'button', className: 'ghost', textContent: 'Criar pool', onclick: () => createPool() })),
+    el('section', { className: 'card' }, el('h3', { textContent: '🤖 Bots (massa de operações)' }),
+      el('label', {}, 'Quantidade de bots ', el('input', { id: 'bt-n', type: 'number', min: '1', value: '20' })),
+      el('label', {}, 'Intervalo entre ações (ms) ', el('input', { id: 'bt-ms', type: 'number', min: '500', step: '500', value: '3000' })),
+      el('div', { className: 'row' }, el('button', { type: 'button', textContent: 'Iniciar', onclick: () => bots('start') }), el('button', { type: 'button', className: 'ghost', textContent: 'Parar', onclick: () => bots('stop') })),
+      el('div', { id: 'bt-st', className: 'mono', textContent: 'parados' }), el('pre', { id: 'bt-log', className: 'mono' })),
     el('section', { className: 'card' }, el('h3', { textContent: '👛 Meus tokens' }), el('table', { id: 'dex-bal' })),
     el('section', { className: 'card wide' }, el('h3', { textContent: '📜 Atividade recente' }), el('pre', { className: 'mono', id: 'dex-feed' }), el('h3', { textContent: 'Log' }), el('pre', { className: 'mono', id: 'dex-log' }))));
 }
@@ -50,6 +55,7 @@ async function refreshDex() {
   if (cfg.payment !== 'chain' || dexBusy) return;
   dexBusy = true;
   try {
+    api('/api/market/bots').then((r) => r.data.recent && showBots(r.data)).catch(() => {});
     dex = (await api('/api/market/state')).data; if (dex.error) throw new Error(dex.error);
     const pools = $('dex-pools');
     pools.replaceChildren(el('tr', {}, ...['Par', 'Preço', 'TVL', 'Volume', 'Swaps', 'Preço (série)'].map((h) => el('th', { textContent: h }))),
@@ -68,6 +74,15 @@ async function refreshDex() {
     }
     await quote();
   } catch (e) { $('dex-feed').textContent = `mercado indisponível: ${e.message}`; } finally { dexBusy = false; }
+}
+async function bots(action) {
+  dlog(action === 'start' ? 'Iniciando bots (financiando carteiras, aguarde)…' : 'Parando bots…');
+  const { data } = await api('/api/market/bots', { action, count: Number($('bt-n').value), intervalMs: Number($('bt-ms').value) });
+  if (data.error) dlog(`Erro: ${data.error}`, 'err'); else showBots(data);
+}
+function showBots(b) {
+  $('bt-st').textContent = b.running ? `▶ ${b.count} bots · ${b.sent} tx enviadas · ${b.failed} falhas · ~${b.perMin} tx/min (máx. ${b.max})` : `⏹ parados (máx. ${b.max} bots)`;
+  $('bt-log').textContent = b.recent.join('\n');
 }
 async function quote() {
   if (!dex || $('sw-from').value === $('sw-to').value) return ($('sw-out').textContent = 'escolha tokens diferentes');

@@ -65,7 +65,7 @@ chain id), gravado pelo `chain-up.sh`. As chaves vêm da **mnemônica pública d
 | `dashboard` | Painel ao vivo | `http://127.0.0.1:8787` |
 | `bots` | Bots com atividade aleatória completa | - |
 | `bots-transfers` | Bots só de transferências ETH/token | - |
-| `loja` | Loja didática única, paga em ETH na tesouraria; seletor de contratos vulneráveis/corrigidos na página; painel "produtos grátis" simula phishing via `tx.origin` | `http://127.0.0.1:3001` |
+| `loja` | Loja didática única, paga em ETH na tesouraria; seletor de contratos vulneráveis/corrigidos na página; abas Delivery, Swap/Pool (mercado AMM com bots configuráveis) e Ataques; "produtos grátis" simula phishing via `tx.origin` | `http://127.0.0.1:3001` |
 
 **Detalhes que importam:**
 - `start deploy` detecta deploy **obsoleto** (a Kurtosis reaproveita o chain id; um `broadcast/`

@@ -125,5 +125,11 @@ export function createMarket({ chain, labBatch, rand = Math.random }) {
     if (p === '/api/market/faucet') return faucet(body.to, body.token);
     return null;
   }
-  return { route, state, ensure, newToken, newPool, faucet, m, tok };
+  // envia `eth` ETH da conta #0 a cada endereco que ainda tem menos que isso (gas dos bots)
+  const fund = (addrs, eth) => serial(async () => {
+    const need = [];
+    for (const a of addrs) if ((await chain.pub.getBalance({ address: a })) < eth * E18 / 2n) need.push(a);
+    if (need.length) await labBatch(f, need.map((to) => (n) => f.sendTransaction({ to, value: eth * E18, nonce: n, gas: 21000n })));
+  });
+  return { route, state, ensure, newToken, newPool, faucet, fund, m, tok };
 }

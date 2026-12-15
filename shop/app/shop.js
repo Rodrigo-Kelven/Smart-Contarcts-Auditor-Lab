@@ -8,6 +8,7 @@ import { getContractAddress, encodeAbiParameters, encodeFunctionData, encodePack
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
 import { createMarket } from './market.js';
+import { createBots } from './bots.js';
 import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
@@ -38,8 +39,8 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
   const orders = new Map();  // id -> pedido
   const replayVaults = new Map(); // cofre do ataque 6 -> modo; so assinamos para cofres criados por esta loja
   // helpers dos ataques /api/lab/*: tx = escreve e exige sucesso; deploy = implanta um artefato de out/ com a conta #0 (faucet)
-  const labTx = async (client, address, abi, functionName, args) => {
-    const r = await chain.pub.waitForTransactionReceipt({ hash: await client.writeContract({ address, abi, functionName, args }) });
+  const labTx = async (client, address, abi, functionName, args, gas) => { // gas opcional: o estimateGas do no subestima swaps (chamadas aninhadas) e a tx fica sem gas
+    const r = await chain.pub.waitForTransactionReceipt({ hash: await client.writeContract({ address, abi, functionName, args, gas }) });
     if (r.status !== 'success') throw new Error(`${functionName} reverteu`);
   };
   const labDeploy = async (file, name, args = []) => {
@@ -54,6 +55,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     for (const hash of hashes) if ((await chain.pub.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error('uma tx do lote reverteu');
   };
   const market = mock ? null : createMarket({ chain, labBatch }); // aba Swap/Pool: tokens e pools dinamicos (/api/market/*)
+  const bots = mock ? null : createBots({ chain, market });      // bots configuraveis pela UI (/api/market/bots)
   const liqs = new Map();         // ataque 10: mercados criados pelo painel (lend -> {A,B,router,victim,mode})
   let market8 = null;             // mercado de teste do ataque 8 (criado na 1a vez e reaproveitado: so o preco oscila)
   const vaults7 = new Map();      // vault do ataque 7 -> modo; so mexemos em vaults criados por esta loja
@@ -213,7 +215,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     }
     // aba Swap/Pool: mercado AMM com varios tokens/pools (so a conta #0 escreve; a carteira do visitante assina swap e liquidez)
     if (!mock && p.startsWith('/api/market/')) {
-      try { const out = await market.route(req.method, p, req.method === 'POST' ? await readBody() : {}); return out === null ? send(404, { error: 'nao encontrado' }) : send(200, out); }
+      try { const body = req.method === 'POST' ? await readBody() : {}; const out = await (p === '/api/market/bots' ? bots.route(req.method, body) : market.route(req.method, p, body)); return out === null ? send(404, { error: 'nao encontrado' }) : send(200, out); }
       catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Ataque 7 (inflacao do 1o depositor): token + vault NOVOS por execucao (o estado se esgota). A Eve e a conta #9;
@@ -278,11 +280,11 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
         if (body.action === 'front') { // 1) Eve compra B com 40.000 A: sobe o preco de B
           const before = await bal(m.A, eve);
-          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [40n * K, 0n, m.A, m.B, eve, deadline]);
+          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [40n * K, 0n, m.A, m.B, eve, deadline], 500000n);
           return send(200, { eveA: before.toString(), eveB: (await bal(m.B, eve)).toString() });
         }
         if (body.action === 'back') { // 3) Eve vende tudo o que comprou
-          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [await bal(m.B, eve), 0n, m.B, m.A, eve, deadline]);
+          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [await bal(m.B, eve), 0n, m.B, m.A, eve, deadline], 500000n);
           return send(200, { eveA: (await bal(m.A, eve)).toString() });
         }
         return send(400, { error: 'acao invalida' });

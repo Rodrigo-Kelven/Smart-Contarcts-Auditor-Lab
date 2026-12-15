@@ -8,8 +8,9 @@ Dependências: `viem`, `ethers` (só o bundle UMD do navegador, para a carteira 
 
 - `server.js`: entrada. **Uma só loja** na porta 3001 (`SHOP_PORT` muda). O seletor "Contratos: vulneráveis / corrigidos" do topo escolhe o modo da sessão; `SHOP_MODE=vulnerable|fixed` só define o modo inicial.
 - `app/shop.js`: catálogo, carrinho (por sessão/cookie), pedidos, checkout, pagamento. Mesmo código nas duas variantes; as falhas ficam atrás de `if (MODE === 'vulnerable')`, comentadas. Também expõe `/api/config`, `/api/mode`, `/api/treasury`, `/api/faucet` (conta #0, só local), `/api/rpc` (proxy JSON-RPC com lista fechada de métodos) e `/api/phishing/*` (painel de phishing via `tx.origin`, abaixo).
+- `app/market.js` e `app/bots.js`: mercado AMM da aba Swap/Pool e bots configuráveis (seção abaixo). `public/swap.js` é o front dessa aba.
 - `app/chain.js`: endereços de `UnprotectedTreasury` e `UnprotectedTreasuryFixed` (vêm do `broadcast/`) e cliente do RPC. O pedido é pago em **ETH** (1 unidade do catálogo = 0,01 ETH) com `deposit()` na tesouraria do modo.
-- `e2e/`: `purchase.spec.js` (compra normal) e `proofs.spec.js` (as 4 provas).
+- `e2e/`: `purchase.spec.js` (compra normal), `market.spec.js` (mercado e bots) e `proofs.spec.js` (as provas).
 
 ## Falhas plantadas (OWASP)
 
@@ -53,3 +54,21 @@ Depois de pagar, o ETH dos pedidos fica na tesouraria. O painel "🏦 Tesouraria
 ## Phishing via `tx.origin` ("produtos grátis")
 
 O painel "🎁 Produtos grátis" simula o golpe clássico de airdrop/mint falso: ao clicar em **Ativar simulação**, a sua própria carteira conectada (MetaMask ou gerada) implanta uma `TxOriginWallet`/`TxOriginWalletFixed` com 1 ETH e vira a dona dela de verdade (quem faz o deploy é o `owner`). O servidor então implanta a isca (`PhishingAttacker`) apontando para essa carteira. Clicar em **Resgatar grátis** chama `claimReward()` na isca: no modo **vulnerável**, a checagem `tx.origin == owner` passa (quem assinou foi você) e a sua carteira-vítima é drenada para o endereço "atacante"; no **corrigido**, a carteira usa `msg.sender` e a chamada reverte com `"nao autorizado"`. Explicação completa em `docs/COMO-OS-ATAQUES-FUNCIONAM.md`.
+
+## Abas
+
+A página tem três abas (hash na URL: `#delivery`, `#swap`, `#ataques`); carteira e seletor de contratos ficam no topo e valem para todas.
+
+- **🛵 Delivery:** cardápio, carrinho, pagamento e o card "Produtos grátis" (phishing via `tx.origin`).
+- **🔄 Swap/Pool:** mercado AMM estilo Uniswap (abaixo).
+- **⚔️ Ataques:** tesouraria, reentrância e os ataques 4 a 12, com filtro por família (acesso/assinatura, aritmética/proxy, reentrância, AMM/MEV, oráculo/empréstimo/governança).
+
+## Swap/Pool e bots
+
+Na primeira chamada a `/api/market/*` a conta #0 implanta uma `MiniSwapFactory`, o `MiniSwapRouter` corrigido e 4 `MockERC20` com nomes aleatórios, e cria 5 pools com liquidez de ~US$ 20 mil a 100 mil por lado (preço de referência em US$ só para dimensionar TVL/volume). O estado fica em memória: reiniciar a loja recria o mercado.
+
+- **Explorar:** preço, TVL, volume, nº de swaps e gráfico por pool (lidos dos eventos `Swap`/`Mint`/`Burn` do par) e atividade recente.
+- **Swap / Liquidez:** cotação (`router.quote`), slippage configurável, `approve` + swap, adicionar e remover liquidez, tudo assinado pela carteira conectada. **Faucet** dá 1.000 de cada token; **Criar token / Criar pool** criam novos pelo servidor.
+- **Bots:** campo "quantidade de bots" (1 a `BOTS_MAX`, padrão 100) e intervalo; Iniciar/Parar. Usam as contas da mnemônica pública a partir do índice 100 (os `bots/index.js` usam #10+, sem colisão), recebem 1 ETH de gas da conta #0 e fazem swaps (75%), adicionam (15%) e removem liquidez (10%) em pools aleatórias, sem esperar o bloco. Os bots aceitam qualquer preço (`amountOutMin = 0`): são vítimas naturais de sanduíche. Ex.: 30 bots a cada 2 s geraram ~1.280 tx/min sem falhas.
+- Rotas: `GET /api/market/state`, `POST /api/market/{token/new,pool/new,faucet}`, `GET|POST /api/market/bots`.
+- Sem chain (`SHOP_PAYMENT=mock`) a aba mostra um aviso.
