@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { encodeAbiParameters, encodeFunctionData, encodePacked, formatEther, keccak256, parseAbi, parseEventLogs } from 'viem';
+import { getContractAddress, encodeAbiParameters, encodeFunctionData, encodePacked, formatEther, keccak256, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
 import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
@@ -43,6 +43,13 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
   const labDeploy = async (file, name, args = []) => {
     const { abi, bytecode } = readArtifact(file, name);
     return (await chain.pub.waitForTransactionReceipt({ hash: await chain.funder.deployContract({ abi, bytecode, args }) })).contractAddress;
+  };
+  // Rede com blocos de ~12 s: em vez de esperar cada tx, envia todas com nonce explicito (gas fixo, sem estimateGas) e espera o lote junto.
+  const labBatch = async (client, sends) => {
+    let n = await chain.pub.getTransactionCount({ address: client.account.address, blockTag: 'pending' });
+    const hashes = [];
+    for (const f of sends) hashes.push(await f(n++));
+    for (const hash of hashes) if ((await chain.pub.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error('uma tx do lote reverteu');
   };
   let market8 = null;             // mercado de teste do ataque 8 (criado na 1a vez e reaproveitado: so o preco oscila)
   const vaults7 = new Map();      // vault do ataque 7 -> modo; so mexemos em vaults criados por esta loja
@@ -237,21 +244,25 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
       try {
         const body = await readBody(), eve = chain.attacker.account.address, K = 1000n * 10n ** 18n;
         market8 ??= (async () => {
-          const A = await labDeploy('MockERC20', 'MockERC20', ['Token A', 'TKA']), B = await labDeploy('MockERC20', 'MockERC20', ['Token B', 'TKB']);
-          const factory = await labDeploy('MiniSwapFactory', 'MiniSwapFactory');
-          const fixed = await labDeploy('MiniSwapRouter', 'MiniSwapRouter', [factory]), vuln = await labDeploy('MiniSwapRouter', 'MiniSwapRouterVulnerable', [factory]);
-          await labTx(chain.funder, factory, FACTORY_ABI, 'createPair', [A, B]);
-          for (const t of [A, B]) { await labTx(chain.funder, t, ERC20_ABI, 'mint', [chain.funder.account.address, 100n * K]); await labTx(chain.funder, t, ERC20_ABI, 'approve', [fixed, 2n ** 256n - 1n]); }
-          await labTx(chain.funder, fixed, SWAP_ABI, 'addLiquidity', [A, B, 100n * K, 100n * K, chain.funder.account.address]);
-          for (const t of [A, B]) for (const r of [fixed, vuln]) await labTx(chain.attacker, t, ERC20_ABI, 'approve', [r, 2n ** 256n - 1n]);
+          const f = chain.funder, from = f.account.address, max = 2n ** 256n - 1n, gas = 3_000_000n;
+          const nonce0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+          const [A, B, factory, fixed, vuln] = [0, 1, 2, 3, 4].map((i) => getContractAddress({ from, nonce: BigInt(nonce0 + i) }));
+          const dep = (file, name, args) => (n) => { const { abi, bytecode } = readArtifact(file, name); return f.deployContract({ abi, bytecode, args, nonce: n, gas }); };
+          const call = (address, abi, functionName, args) => (n) => f.writeContract({ address, abi, functionName, args, nonce: n, gas });
+          await labBatch(f, [dep('MockERC20', 'MockERC20', ['Token A', 'TKA']), dep('MockERC20', 'MockERC20', ['Token B', 'TKB']), dep('MiniSwapFactory', 'MiniSwapFactory', []),
+            dep('MiniSwapRouter', 'MiniSwapRouter', [factory]), dep('MiniSwapRouter', 'MiniSwapRouterVulnerable', [factory]),
+            call(factory, FACTORY_ABI, 'createPair', [A, B]),
+            ...[A, B].flatMap((t) => [call(t, ERC20_ABI, 'mint', [from, 100n * K]), call(t, ERC20_ABI, 'approve', [fixed, max])]),
+            call(fixed, SWAP_ABI, 'addLiquidity', [A, B, 100n * K, 100n * K, from])]);
+          await labBatch(chain.attacker, [A, B].flatMap((t) => [fixed, vuln].map((r) => (n) => chain.attacker.writeContract({ address: t, abi: ERC20_ABI, functionName: 'approve', args: [r, max], nonce: n, gas: 100000n }))));
           return { A, B, fixed, vuln };
         })().catch((e) => { market8 = null; throw e; });
         const m = await market8, router = MODE === 'vulnerable' ? m.vuln : m.fixed;
         const bal = (token, who) => chain.pub.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
         if (p === '/api/lab/sandwich/new') {
           if (!ADDR.test(String(body.to))) return send(400, { error: 'endereco invalido' });
-          await labTx(chain.funder, m.A, ERC20_ABI, 'mint', [body.to, 10n * K]);  // vitima: 10.000 A
-          await labTx(chain.funder, m.A, ERC20_ABI, 'mint', [eve, 40n * K]);      // Eve: capital de 40.000 A
+          const mint = (to, v) => (n) => chain.funder.writeContract({ address: m.A, abi: ERC20_ABI, functionName: 'mint', args: [to, v], nonce: n, gas: 200000n });
+          await labBatch(chain.funder, [mint(body.to, 10n * K), mint(eve, 40n * K)]); // vitima: 10.000 A; Eve: capital de 40.000 A
           const quote = await chain.pub.readContract({ address: router, abi: SWAP_ABI, functionName: 'quote', args: [m.A, m.B, 10n * K] });
           return send(200, { router, tokenA: m.A, tokenB: m.B, quote: quote.toString(), mode: MODE, eve });
         }

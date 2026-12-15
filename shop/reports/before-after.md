@@ -1,6 +1,6 @@
 # Loja didatica: antes e depois
 
-Gerado em 2026-12-15T15:17:47.987Z (loja ficticia em 127.0.0.1).
+Gerado em 2026-12-15T15:22:07.405Z (loja ficticia em 127.0.0.1).
 
 | Falha | OWASP | Antes (vulnerable, prova) | Depois (fixed, prova) |
 |---|---|---|---|

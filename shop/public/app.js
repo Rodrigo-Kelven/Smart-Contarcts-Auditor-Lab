@@ -468,6 +468,7 @@ const ATTACKS = {
         ['cotação justa / mínimo aceito (-2%)', short(s.router), `${fmtTok(BigInt(s.quote))} B / ${fmtTok(s.minOut)} B`]];
     },
     steps: [{ label: 'Preparar: mercado A/B; recebo 10.000 A e a Eve 40.000 A', async run(log) {
+      log('Criando o mercado (tokens, pool com 100.000 de cada e roteadores). Na rede com blocos de ~12 s a 1ª vez leva cerca de 1 minuto; as próximas são mais rápidas. Aguarde…');
       const n = await labApi('/api/lab/sandwich/new', { to: wallet.address });
       if (!n.router) throw new Error(n.error ?? 'não foi possível preparar o mercado');
       const minOut = BigInt(n.quote) * 98n / 100n;
@@ -475,6 +476,7 @@ const ATTACKS = {
       log(`Roteador ${cfg.mode === 'vulnerable' ? 'VULNERÁVEL (ignora minOut)' : 'CORRIGIDO (exige minOut e deadline)'}. Trocar 10.000 A rende ~${fmtTok(BigInt(n.quote))} B; aceito no mínimo ${fmtTok(minOut)} B (2% de tolerância).`);
     } }, { label: '1) Eve compra B com 40.000 A antes de mim (front-run)', async run(log) {
       const s = lab.sandwich; if (s?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      log('A Eve envia a compra e espera ser minerada (~12 s)…');
       const e = await labApi('/api/lab/sandwich/eve', { action: 'front' });
       if (e.error) throw new Error(e.error);
       s.front = true; s.eveStart = BigInt(e.eveA); // a Eve acumula entre execuções: o lucro é medido contra o saldo de A antes do front-run
@@ -491,6 +493,7 @@ const ATTACKS = {
       log(got > 0n ? `Recebi ${fmtTok(got)} B, mas o mínimo era ${fmtTok(s.minOut)} B${got < s.minOut ? ': o roteador ignorou o meu limite (explorável).' : '.'}` : 'Troca revertida: "slippage excedido". Continuo com meus 10.000 A.', got > 0n && got < s.minOut ? 'err' : 'ok');
     } }, { label: '3) Eve vende tudo de volta (back-run)', async run(log) {
       const s = lab.sandwich; if (s?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      log('A Eve envia a venda e espera ser minerada (~12 s)…');
       const b = await labApi('/api/lab/sandwich/eve', { action: 'back' });
       if (b.error) throw new Error(b.error);
       const d = BigInt(b.eveA) - (s.eveStart ?? 0n);
