@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { getContractAddress, encodeAbiParameters, encodeFunctionData, encodePacked, formatEther, keccak256, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
+import { createMarket } from './market.js';
 import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
 
 const PUBLIC = join(import.meta.dirname, '..', 'public');
@@ -52,6 +53,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     for (const f of sends) hashes.push(await f(n++));
     for (const hash of hashes) if ((await chain.pub.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error('uma tx do lote reverteu');
   };
+  const market = mock ? null : createMarket({ chain, labBatch }); // aba Swap/Pool: tokens e pools dinamicos (/api/market/*)
   const liqs = new Map();         // ataque 10: mercados criados pelo painel (lend -> {A,B,router,victim,mode})
   let market8 = null;             // mercado de teste do ataque 8 (criado na 1a vez e reaproveitado: so o preco oscila)
   const vaults7 = new Map();      // vault do ataque 7 -> modo; so mexemos em vaults criados por esta loja
@@ -96,7 +98,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     const p = url.pathname;
     const MODE = modes.get(sid) ?? defaultMode;
 
-    const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+    const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'], '/swap.js': ['swap.js', 'text/javascript; charset=utf-8'] };
     if (req.method === 'GET' && files[p]) return send(200, readFileSync(join(PUBLIC, files[p][0]), 'utf8'), files[p][1]);
     const img = p.match(/^\/img\/([a-z0-9]+)\.svg$/);
     if (req.method === 'GET' && img) {
@@ -208,6 +210,11 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         hash = keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint256' }, { type: 'uint256' }], [BigInt(chain.chainId), vault, to, amount, nonce]));
       }
       return send(200, { sig: await chain.signer.sign({ hash }), amountWei: amount.toString(), nonce: nonce === null ? null : nonce.toString() });
+    }
+    // aba Swap/Pool: mercado AMM com varios tokens/pools (so a conta #0 escreve; a carteira do visitante assina swap e liquidez)
+    if (!mock && p.startsWith('/api/market/')) {
+      try { const out = await market.route(req.method, p, req.method === 'POST' ? await readBody() : {}); return out === null ? send(404, { error: 'nao encontrado' }) : send(200, out); }
+      catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Ataque 7 (inflacao do 1o depositor): token + vault NOVOS por execucao (o estado se esgota). A Eve e a conta #9;
     // a vitima e a carteira do visitante (recebe 10.000 tokens de mint aberto e faz approve + deposit sozinha).
