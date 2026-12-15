@@ -32,6 +32,68 @@ Resultado: dois endereços com `2^255` tokens cada, criados do nada, sem que nin
 Analogia: um caixa que confere o troco com uma calculadora de 8 dígitos. Se a conta passa de 99.999.999, o
 visor volta para 0, o caixa acha que o cliente não deve nada e entrega a mercadoria.
 
+## Explicação didática
+
+### A analogia do odômetro
+Pense no marcador de quilometragem de um carro antigo.
+
+- **O limite do sistema:** o odômetro tem espaço para poucos dígitos. Imagine um que vai só até `999`.
+- **O overflow (estouro):** se o carro já rodou `999` km e anda mais `1`, o marcador não tem lugar para
+  `1000`. Ele "vira" e volta para `000`.
+
+Nos contratos inteligentes acontece o mesmo. Todo número tem um tamanho máximo na memória; no `uint256`
+da EVM o teto é `2^256 - 1`. Quando uma conta passa disso, o número gigante **dá a volta** e reaparece
+pequeno (muitas vezes `0`).
+
+| Odômetro | Contrato (`uint256`) |
+|---|---|
+| vai até `999` | vai até `2^256 - 1` |
+| `999 + 1` mostra `000` | `2^256` mostra `0` |
+| o carro "rodou 0 km" | o contrato "vê" um total de 0 |
+
+### O que é o `unchecked`
+Antes do Solidity 0.8, esse giro acontecia sozinho e causou muitos roubos. Hoje a linguagem tem um
+**fiscal automático**: se uma conta passa do limite, a transação **reverte** (`Panic 0x11`).
+
+O fiscal consome gás, ou seja, custa dinheiro ao usuário. Para economizar, o programador pode escrever
+`unchecked { ... }`, que diz ao compilador: *"desligue o fiscal aqui dentro, eu garanto que a conta não
+passa do limite"*.
+
+Isso só é seguro quando a garantia é **real** (por exemplo, um contador `i++` limitado por
+`array.length`). Vira vulnerabilidade quando o programador desliga o fiscal e **deixa o usuário escolher
+os números da conta**.
+
+### Como o atacante tira proveito
+Exemplo ilustrativo com um saque (a mesma ideia do contrato do laboratório, em outro cenário):
+
+1. O contrato tem uma regra: *"só se pode sacar até R$ 100 por dia"*.
+2. Para sacar, ele soma **valor do saque + taxa** dentro de um `unchecked`, para economizar gás.
+3. O atacante pede um saque gigantesco e informa uma taxa também gigante, escolhida para que a soma
+   ultrapasse `2^256`.
+4. Com o fiscal desligado, o odômetro vira: `valor + taxa` resulta em um número minúsculo (ex.: `0`).
+5. O contrato compara esse resultado com o limite de R$ 100, vê que está abaixo e **aprova** a
+   transferência bilionária.
+
+Em uma frase: o atacante força uma conta a passar do máximo da memória numa área em que o programador
+desligou as travas, e o sistema passa a achar que um número gigante vale zero.
+
+### Fluxo no contrato do laboratório
+```mermaid
+sequenceDiagram
+    participant A as Atacante (saldo 0)
+    participant T as UncheckedBatchToken
+    A->>T: batchTransfer([r1, r2], 2^255)
+    Note over T: unchecked: total = 2 × 2^255 = 2^256 → vira 0
+    T->>T: require(saldo 0 >= total 0) passa
+    T->>T: balanceOf[atacante] -= 0 (nada é descontado)
+    T->>T: balanceOf[r1] += 2^255 e balanceOf[r2] += 2^255
+    T-->>A: sucesso: 2 × 2^255 tokens criados do nada
+```
+
+A diferença para o exemplo do saque é só o "quem soma": aqui o estouro está na **multiplicação**
+`receivers.length * value`, e o `require` que deveria barrar o atacante é o que acaba **enganado** pelo
+total zerado.
+
 ## Arquivos
 | Papel | Arquivo |
 |---|---|
