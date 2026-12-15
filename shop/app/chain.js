@@ -64,5 +64,6 @@ export function chainClients() {
   const chain = defineChain({ id: chainId, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
   const funder = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 0 }), chain, transport: http(rpcUrl) }); // conta #0 (faucet)
   const attacker = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 9 }), chain, transport: http(rpcUrl) }); // conta #9: "atacante" da demo de phishing
-  return { rpcUrl, chain, chainId, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), lab: lab(chainId), parseEther };
+  const signer = mnemonicToAccount(MNEMONIC, { addressIndex: 6 }); // conta #6: assina as autorizacoes de saque do ataque 6 (so assina, nao envia tx)
+  return { rpcUrl, chain, chainId, signer, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), lab: lab(chainId), parseEther };
 }

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { encodeFunctionData, formatEther, parseAbi, parseEventLogs } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, encodePacked, formatEther, keccak256, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
 import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
@@ -15,6 +15,7 @@ const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
 const PROXY_ABI = parseAbi(['function initialize(address)', 'function sweep(address)']);
 // Artefatos que o navegador pode pedir para implantar com a propria carteira (ataques 5 a 12).
+const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
 const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
 // Preco: 1 unidade do catalogo = 0.01 ETH.
@@ -29,6 +30,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
   const dash = dashboardUrl ? localUrl(dashboardUrl, 'DASHBOARD_URL') : null;
   const carts = new Map();   // sid -> { dishId: qty }
   const orders = new Map();  // id -> pedido
+  const replayVaults = new Map(); // cofre do ataque 6 -> modo; so assinamos para cofres criados por esta loja
   const usedTx = new Set();  // txHash ja usados (so a variante fixed consulta)
   let nextId = 1;
 
@@ -81,7 +83,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
 
     // ---- modo (vulneravel/corrigido) e dados da chain para o front
     if (req.method === 'GET' && p === '/api/config') {
-      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null, lab: chain ? { ...chain.lab, attacker: chain.attacker.account.address } : null });
+      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null, lab: chain ? { ...chain.lab, attacker: chain.attacker.account.address, signer: chain.signer.address } : null });
     }
     if (req.method === 'POST' && p === '/api/mode') {
       const { mode: m } = await readBody();
@@ -158,6 +160,30 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         out[step] = { ok: r.status === 'success', reason };
       }
       return send(200, out);
+    }
+    // Ataque 6: cofre novo por execucao (o saldo se esgota) e uma autorizacao LEGITIMA de saque assinada pela conta #6.
+    // O replay em si e feito pelo visitante, com a propria carteira, reenviando a mesma assinatura.
+    if (!mock && req.method === 'POST' && p === '/api/lab/replay/new') {
+      const name = MODE === 'vulnerable' ? 'SignatureReplayVault' : 'SignatureReplayVaultFixed';
+      const { abi, bytecode } = readArtifact(name, name);
+      const hash = await chain.funder.deployContract({ abi, bytecode, args: [chain.signer.address], value: chain.parseEther('5') });
+      const { contractAddress } = await chain.pub.waitForTransactionReceipt({ hash });
+      replayVaults.set(contractAddress.toLowerCase(), MODE);
+      return send(200, { vault: contractAddress, mode: MODE });
+    }
+    if (!mock && req.method === 'POST' && p === '/api/lab/replay/sign') {
+      const { vault, to } = await readBody();
+      if (!ADDR.test(String(vault)) || !ADDR.test(String(to))) return send(400, { error: 'endereco invalido' });
+      const vMode = replayVaults.get(String(vault).toLowerCase());
+      if (!vMode) return send(404, { error: 'cofre desconhecido: crie um pelo painel' });
+      const amount = chain.parseEther('0.5');
+      let hash, nonce = null;
+      if (vMode === 'vulnerable') hash = keccak256(encodePacked(['address', 'uint256'], [to, amount])); // sem nonce, sem chainId, sem endereco do cofre
+      else {
+        nonce = await chain.pub.readContract({ address: vault, abi: REPLAY_ABI, functionName: 'nonce' });
+        hash = keccak256(encodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint256' }, { type: 'uint256' }], [BigInt(chain.chainId), vault, to, amount, nonce]));
+      }
+      return send(200, { sig: await chain.signer.sign({ hash }), amountWei: amount.toString(), nonce: nonce === null ? null : nonce.toString() });
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
     if (!mock && req.method === 'POST' && p === '/api/faucet') {

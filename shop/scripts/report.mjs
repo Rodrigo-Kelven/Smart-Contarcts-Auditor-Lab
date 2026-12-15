@@ -20,6 +20,7 @@ const rows = [
   ['pagamento', 'Pagamento on-chain nao conferido', 'A04/A08 Integridade'],
   ['xss', 'XSS refletido na busca', 'A03 Injection'],
   ['overflow', 'Overflow em unchecked (token)', 'SWC-101 Integer Overflow'],
+  ['replay', 'Replay de assinatura', 'SWC-121 Signature Replay'],
   ['proxy', 'Proxy nao inicializado', 'A01 Broken Access Control'],
 ].map(([k, n, o]) => `| ${n} | ${o} | ${status(attack, k, 'before')} | ${status(fixed, k, 'after')} |`);
 const md = `# Loja didatica: antes e depois

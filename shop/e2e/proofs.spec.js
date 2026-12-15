@@ -128,6 +128,24 @@ test('proxy: initialize() aberto deixa o atacante tomar o proxy, so no modo vuln
   await s.dispose();
 });
 
+test('replay: a mesma assinatura autoriza varios saques, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const { vault } = await (await s.post('/api/lab/replay/new')).json();
+  const { sig, amountWei } = await (await s.post('/api/lab/replay/sign', { data: { vault, to: t.payer } })).json();
+  const abi = parseAbi(['function withdraw(address to, uint256 amount, bytes sig)']);
+  const data = encodeFunctionData({ abi, functionName: 'withdraw', args: [t.payer, BigInt(amountWei), sig] });
+  let ok = 0;
+  for (let i = 0; i < 3; i++) { // 1 uso legitimo + 2 replays; gas fixo: se reverter a tx e minerada mesmo assim
+    const r = await t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to: vault, data, gas: 200000n }) });
+    if (r.status === 'success') ok++;
+  }
+  expect(ok, `saques aceitos com 1 assinatura: ${ok}`).toBe(VULN ? 3 : 1);
+  expect(await t.pub.getBalance({ address: vault }), 'saldo do cofre').toBe(t.parseEther(VULN ? '3.5' : '4.5'));
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);
