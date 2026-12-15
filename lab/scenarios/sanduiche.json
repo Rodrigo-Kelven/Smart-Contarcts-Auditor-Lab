@@ -6,5 +6,5 @@
   "fix": "forge test --match-path test/protocol/SandwichAttack.t.sol --match-test test_SandwichRevertsOnFixedRouter -vv",
   "verify": "forge test --match-path test/protocol/SandwichAttack.t.sol",
   "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
-  "live": "./lab/mev.sh (ROUTER=fixed para o corrigido)"
+  "live": "./lab/demo.sh (opcao 9) ou ./lab/mev.sh (mempool real; ROUTER=fixed para o corrigido)"
 }

@@ -456,6 +456,47 @@ const ATTACKS = {
         : `Bloqueado: a Eve ficou com ${fmtTok(now)} TKN (prejuízo de ${fmtTok(-diff)} TKN). O ataque não compensa.`, diff > 0n ? 'err' : 'ok');
     } }],
   },
+  sandwich: {
+    title: '🥪 Sanduíche / slippage ignorado (MEV)',
+    text: 'Quem troca tokens num AMM informa um mínimo aceitável (amountOutMin). A Eve vê a troca pendente e opera em volta dela: antes, compra muito (o preço do token que você quer sobe); sua troca executa a um preço pior; depois, ela vende tudo e fica com a diferença. O roteador vulnerável ignora amountOutMin e deadline, então sua troca passa mesmo muito pior que o esperado. O corrigido reverte com "slippage excedido" e você mantém seus tokens (a Eve perde só taxas). Aqui os passos são sequenciais para você ver cada um; o mempool real, com bot, está em ./lab/mev.sh.',
+    async rows() {
+      const s = lab.sandwich?.mode === cfg.mode ? lab.sandwich : null, eve = cfg.lab?.attacker;
+      if (!s || !eve) return [['mercado', '—', 'clique em "Preparar"']];
+      const me = wallet.address, bal = (t, a) => readUint(t, TOKEN_ABI, 'balanceOf', [a]);
+      const [mA, mB, eA, eB] = await Promise.all([bal(s.A, me), bal(s.B, me), bal(s.A, eve), bal(s.B, eve)]);
+      return [['minha carteira', short(me), `${fmtTok(mA)} A · ${fmtTok(mB)} B`], ['Eve (conta #9)', short(eve), `${fmtTok(eA)} A · ${fmtTok(eB)} B`],
+        ['cotação justa / mínimo aceito (-2%)', short(s.router), `${fmtTok(BigInt(s.quote))} B / ${fmtTok(s.minOut)} B`]];
+    },
+    steps: [{ label: 'Preparar: mercado A/B; recebo 10.000 A e a Eve 40.000 A', async run(log) {
+      const n = await labApi('/api/lab/sandwich/new', { to: wallet.address });
+      if (!n.router) throw new Error(n.error ?? 'não foi possível preparar o mercado');
+      const minOut = BigInt(n.quote) * 98n / 100n;
+      lab.sandwich = { A: n.tokenA, B: n.tokenB, router: n.router, quote: n.quote, minOut, mode: cfg.mode, front: false };
+      log(`Roteador ${cfg.mode === 'vulnerable' ? 'VULNERÁVEL (ignora minOut)' : 'CORRIGIDO (exige minOut e deadline)'}. Trocar 10.000 A rende ~${fmtTok(BigInt(n.quote))} B; aceito no mínimo ${fmtTok(minOut)} B (2% de tolerância).`);
+    } }, { label: '1) Eve compra B com 40.000 A antes de mim (front-run)', async run(log) {
+      const s = lab.sandwich; if (s?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      const e = await labApi('/api/lab/sandwich/eve', { action: 'front' });
+      if (e.error) throw new Error(e.error);
+      s.front = true; s.eveStart = BigInt(e.eveA); // a Eve acumula entre execuções: o lucro é medido contra o saldo de A antes do front-run
+      log(`A Eve trocou 40.000 A por ${fmtTok(BigInt(e.eveB))} B: o pool ficou com muito mais A e menos B, então B ficou mais caro para mim.`);
+    } }, { label: '2) Minha troca: 10.000 A → B com minOut de 2%', async run(log) {
+      const s = lab.sandwich; if (s?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      if (!s.front) log('Aviso: a Eve ainda não fez o front-run; a troca vai passar normalmente.');
+      const before = await readUint(s.B, TOKEN_ABI, 'balanceOf', [wallet.address]);
+      log('approve de 10.000 A ao roteador.');
+      await waitReceipt(await wallet.send({ to: s.A, data: callData(TOKEN_ABI, 'approve', [s.router, TOKEN_D]), gas: '0x30d40' }), log);
+      const ROUTER_ABI = ['function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256) returns (uint256)'];
+      await simulateAndSend(s.router, callData(ROUTER_ABI, 'swapExactTokensForTokens', [TOKEN_D, s.minOut, s.A, s.B, wallet.address, Math.floor(Date.now() / 1000) + 3600]), log, '0x7a120');
+      const got = (await readUint(s.B, TOKEN_ABI, 'balanceOf', [wallet.address])) - before;
+      log(got > 0n ? `Recebi ${fmtTok(got)} B, mas o mínimo era ${fmtTok(s.minOut)} B${got < s.minOut ? ': o roteador ignorou o meu limite (explorável).' : '.'}` : 'Troca revertida: "slippage excedido". Continuo com meus 10.000 A.', got > 0n && got < s.minOut ? 'err' : 'ok');
+    } }, { label: '3) Eve vende tudo de volta (back-run)', async run(log) {
+      const s = lab.sandwich; if (s?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      const b = await labApi('/api/lab/sandwich/eve', { action: 'back' });
+      if (b.error) throw new Error(b.error);
+      const d = BigInt(b.eveA) - (s.eveStart ?? 0n);
+      log(d > 0n ? `Explorado: a Eve terminou com ${fmtTok(BigInt(b.eveA))} A (lucro de ${fmtTok(d)} A, tirados de mim pelo preço pior).` : `Bloqueado: a Eve terminou com ${fmtTok(BigInt(b.eveA))} A (prejuízo de ${fmtTok(-d)} A em taxas).`, d > 0n ? 'err' : 'ok');
+    } }],
+  },
 };
 function renderLab() {
   const box = $('lab-attacks'); if (!box || box.childElementCount) return;

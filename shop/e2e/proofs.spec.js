@@ -164,6 +164,23 @@ test('inflacao: o 1o depositor infla a cota e a vitima recebe 0 cotas, so no mod
   await s.dispose();
 });
 
+test('sanduiche: troca sem protecao de slippage e sanduichada, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const D = t.parseEther('10000');
+  const n = await (await s.post('/api/lab/sandwich/new', { data: { to: t.payer } })).json(); // mercado + saldos; cotacao justa em n.quote
+  const minOut = (BigInt(n.quote) * 98n) / 100n; // a vitima acha que esta protegida (2% de tolerancia)
+  const front = await (await s.post('/api/lab/sandwich/eve', { data: { action: 'front' } })).json(); // 1) Eve compra antes
+  const wait = async (to, abi, functionName, args) => t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to, data: encodeFunctionData({ abi, functionName, args }), gas: 500000n }) });
+  await wait(n.tokenA, parseAbi(['function approve(address,uint256) returns (bool)']), 'approve', [n.router, D]);
+  const swap = await wait(n.router, parseAbi(['function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256) returns (uint256)']), 'swapExactTokensForTokens', [D, minOut, n.tokenA, n.tokenB, t.payer, BigInt(Math.floor(Date.now() / 1000) + 3600)]);
+  const back = await (await s.post('/api/lab/sandwich/eve', { data: { action: 'back' } })).json(); // 3) Eve vende depois
+  expect(swap.status === 'success', 'troca da vitima executada apesar do minOut').toBe(VULN);
+  expect(BigInt(back.eveA) > BigInt(front.eveA), `Eve: ${front.eveA} -> ${back.eveA}`).toBe(VULN); // lucro no vulneravel, so taxas (prejuizo) no corrigido
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

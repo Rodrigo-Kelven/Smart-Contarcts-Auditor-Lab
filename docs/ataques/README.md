@@ -12,7 +12,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 5 | [Proxy não inicializado](05-proxy-nao-inicializado.md) | documentado |
 | 6 | [Replay de assinatura](06-replay-de-assinatura.md) | documentado |
 | 7 | [Inflação do primeiro depositor](07-inflacao-primeiro-depositor.md) | documentado |
-| 8 | Sanduíche / slippage | pendente |
+| 8 | [Sanduíche / slippage](08-sanduiche-slippage.md) | documentado |
 | 9 | Oráculo spot + flash loan | pendente |
 | 10 | Liquidação abusiva | pendente |
 | 11 | Governança por flash loan | pendente |
@@ -155,6 +155,20 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`inflacao: ...`) | - |
 | Documento | [`07-inflacao-primeiro-depositor.md`](07-inflacao-primeiro-depositor.md) | - |
 
+### Ataque 8: Sanduíche / slippage
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/protocol/MiniSwapRouter.sol`](../../src/protocol/MiniSwapRouter.sol) (`MiniSwapRouterVulnerable`) | - |
+| Contrato corrigido | [`src/protocol/MiniSwapRouter.sol`](../../src/protocol/MiniSwapRouter.sol) (`MiniSwapRouter`) | (mesmo arquivo) |
+| Contrato atacante | nenhum: duas trocas da Eve em volta da troca da vítima | - |
+| Teste Foundry | [`test/protocol/SandwichAttack.t.sol`](../../test/protocol/SandwichAttack.t.sol) | - |
+| Cenário | [`lab/scenarios/sanduiche.json`](../../lab/scenarios/sanduiche.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 9: sanduíche) e [`lab/mev.sh`](../../lab/mev.sh) (mempool real) | - |
+| Loja (card "Sanduíche") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.sandwich`); rotas `/api/lab/sandwich/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`sanduiche: ...`) | - |
+| Documento | [`08-sanduiche-slippage.md`](08-sanduiche-slippage.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -191,6 +205,6 @@ local.
 |---|---|---|
 | Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
 | Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
-| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 a 7 são as opções 5 a 8) | sim |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 a 8 são as opções 5 a 9) | sim |
 | Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
 | Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |

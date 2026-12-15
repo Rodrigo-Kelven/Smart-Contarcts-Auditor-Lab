@@ -17,6 +17,8 @@ const PROXY_ABI = parseAbi(['function initialize(address)', 'function sweep(addr
 // Artefatos que o navegador pode pedir para implantar com a propria carteira (ataques 5 a 12).
 const ERC20_ABI = parseAbi(['function mint(address,uint256)', 'function approve(address,uint256) returns (bool)', 'function transfer(address,uint256) returns (bool)', 'function balanceOf(address) view returns (uint256)']);
 const VAULT_ABI = parseAbi(['function deposit(uint256,address) returns (uint256)', 'function redeem(uint256,address,address) returns (uint256)', 'function totalAssets() view returns (uint256)', 'function totalSupply() view returns (uint256)', 'function balanceOf(address) view returns (uint256)']);
+const SWAP_ABI = parseAbi(['function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256) returns (uint256)', 'function quote(address,address,uint256) view returns (uint256)', 'function addLiquidity(address,address,uint256,uint256,address) returns (uint256)']);
+const FACTORY_ABI = parseAbi(['function createPair(address,address) returns (address)']);
 const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
 const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
@@ -33,6 +35,16 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
   const carts = new Map();   // sid -> { dishId: qty }
   const orders = new Map();  // id -> pedido
   const replayVaults = new Map(); // cofre do ataque 6 -> modo; so assinamos para cofres criados por esta loja
+  // helpers dos ataques /api/lab/*: tx = escreve e exige sucesso; deploy = implanta um artefato de out/ com a conta #0 (faucet)
+  const labTx = async (client, address, abi, functionName, args) => {
+    const r = await chain.pub.waitForTransactionReceipt({ hash: await client.writeContract({ address, abi, functionName, args }) });
+    if (r.status !== 'success') throw new Error(`${functionName} reverteu`);
+  };
+  const labDeploy = async (file, name, args = []) => {
+    const { abi, bytecode } = readArtifact(file, name);
+    return (await chain.pub.waitForTransactionReceipt({ hash: await chain.funder.deployContract({ abi, bytecode, args }) })).contractAddress;
+  };
+  let market8 = null;             // mercado de teste do ataque 8 (criado na 1a vez e reaproveitado: so o preco oscila)
   const vaults7 = new Map();      // vault do ataque 7 -> modo; so mexemos em vaults criados por esta loja
   const usedTx = new Set();  // txHash ja usados (so a variante fixed consulta)
   let nextId = 1;
@@ -193,14 +205,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     if (!mock && req.method === 'POST' && (p === '/api/lab/vault/new' || p === '/api/lab/vault/eve')) {
       try {
         const body = await readBody(), eve = chain.attacker.account.address, D = chain.parseEther('10000');
-        const tx = async (client, address, abi, functionName, args) => {
-          const r = await chain.pub.waitForTransactionReceipt({ hash: await client.writeContract({ address, abi, functionName, args }) });
-          if (r.status !== 'success') throw new Error(`${functionName} reverteu`);
-        };
-        const deploy = async (name, args) => {
-          const { abi, bytecode } = readArtifact(name === 'MockERC20' ? 'MockERC20' : 'MiniVault', name);
-          return (await chain.pub.waitForTransactionReceipt({ hash: await chain.funder.deployContract({ abi, bytecode, args }) })).contractAddress;
-        };
+        const tx = labTx, deploy = (name, args) => labDeploy(name === 'MockERC20' ? 'MockERC20' : 'MiniVault', name, args);
         if (p === '/api/lab/vault/new') {
           if (!ADDR.test(String(body.to))) return send(400, { error: 'endereco invalido' });
           const token = await deploy('MockERC20', ['Token do cofre', 'TKN']);
@@ -223,6 +228,44 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         } else return send(400, { error: 'acao invalida' });
         const eveTokens = await chain.pub.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [eve] });
         return send(200, { eveTokens: eveTokens.toString() });
+      } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
+    }
+    // Ataque 8 (sanduiche): mercado de teste criado na 1a vez (tokens A/B, fabrica, par com 100k de cada, os dois roteadores).
+    // A Eve (conta #9) faz o front-run e o back-run; a vitima e a carteira do visitante (troca 10.000 A por B).
+    // Aqui os passos sao sequenciais e deterministicos; o mempool real fica em ./lab/mev.sh.
+    if (!mock && req.method === 'POST' && (p === '/api/lab/sandwich/new' || p === '/api/lab/sandwich/eve')) {
+      try {
+        const body = await readBody(), eve = chain.attacker.account.address, K = 1000n * 10n ** 18n;
+        market8 ??= (async () => {
+          const A = await labDeploy('MockERC20', 'MockERC20', ['Token A', 'TKA']), B = await labDeploy('MockERC20', 'MockERC20', ['Token B', 'TKB']);
+          const factory = await labDeploy('MiniSwapFactory', 'MiniSwapFactory');
+          const fixed = await labDeploy('MiniSwapRouter', 'MiniSwapRouter', [factory]), vuln = await labDeploy('MiniSwapRouter', 'MiniSwapRouterVulnerable', [factory]);
+          await labTx(chain.funder, factory, FACTORY_ABI, 'createPair', [A, B]);
+          for (const t of [A, B]) { await labTx(chain.funder, t, ERC20_ABI, 'mint', [chain.funder.account.address, 100n * K]); await labTx(chain.funder, t, ERC20_ABI, 'approve', [fixed, 2n ** 256n - 1n]); }
+          await labTx(chain.funder, fixed, SWAP_ABI, 'addLiquidity', [A, B, 100n * K, 100n * K, chain.funder.account.address]);
+          for (const t of [A, B]) for (const r of [fixed, vuln]) await labTx(chain.attacker, t, ERC20_ABI, 'approve', [r, 2n ** 256n - 1n]);
+          return { A, B, fixed, vuln };
+        })().catch((e) => { market8 = null; throw e; });
+        const m = await market8, router = MODE === 'vulnerable' ? m.vuln : m.fixed;
+        const bal = (token, who) => chain.pub.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [who] });
+        if (p === '/api/lab/sandwich/new') {
+          if (!ADDR.test(String(body.to))) return send(400, { error: 'endereco invalido' });
+          await labTx(chain.funder, m.A, ERC20_ABI, 'mint', [body.to, 10n * K]);  // vitima: 10.000 A
+          await labTx(chain.funder, m.A, ERC20_ABI, 'mint', [eve, 40n * K]);      // Eve: capital de 40.000 A
+          const quote = await chain.pub.readContract({ address: router, abi: SWAP_ABI, functionName: 'quote', args: [m.A, m.B, 10n * K] });
+          return send(200, { router, tokenA: m.A, tokenB: m.B, quote: quote.toString(), mode: MODE, eve });
+        }
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+        if (body.action === 'front') { // 1) Eve compra B com 40.000 A: sobe o preco de B
+          const before = await bal(m.A, eve);
+          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [40n * K, 0n, m.A, m.B, eve, deadline]);
+          return send(200, { eveA: before.toString(), eveB: (await bal(m.B, eve)).toString() });
+        }
+        if (body.action === 'back') { // 3) Eve vende tudo o que comprou
+          await labTx(chain.attacker, router, SWAP_ABI, 'swapExactTokensForTokens', [await bal(m.B, eve), 0n, m.B, m.A, eve, deadline]);
+          return send(200, { eveA: (await bal(m.A, eve)).toString() });
+        }
+        return send(400, { error: 'acao invalida' });
       } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
