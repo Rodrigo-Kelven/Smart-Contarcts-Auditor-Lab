@@ -164,7 +164,7 @@ async function useGenerated() {
   const saved = sessionStorage.getItem('genkey'); // so nesta aba; chave de laboratorio, sem valor real
   const w = saved ? new ethers.Wallet(saved) : ethers.Wallet.createRandom();
   sessionStorage.setItem('genkey', w.privateKey);
-  const provider = new ethers.JsonRpcProvider(`${location.origin}/api/rpc`, Number(cfg.chainId), { staticNetwork: true, batchMaxCount: 1 });
+  const provider = new ethers.JsonRpcProvider(`${location.origin}/api/rpc`, Number(cfg.chainId), { staticNetwork: true, batchMaxCount: 1, cacheTimeout: -1 });
   const signer = w.connect(provider);
   const { data } = await api('/api/faucet', { address: w.address });
   log(data.funded ? 'Faucet: +5 ETH' : 'Faucet: já tem saldo');
@@ -300,6 +300,7 @@ async function simulateAndSend(to, data, log, gas = '0x30d40') {
 const lab = {}; // estado por ataque (so memoria da aba)
 const BATCH_ABI = ['function batchTransfer(address[] receivers, uint256 value)', 'function balanceOf(address) view returns (uint256)'];
 const HALF = 2n ** 255n;
+const PROXY_ABI = ['function initialize(address)', 'function sweep(address)', 'function owner() view returns (address)'];
 const ATTACKS = {
   overflow: {
     title: '🔢 Overflow em unchecked (batchTransfer)',
@@ -323,6 +324,48 @@ const ATTACKS = {
       } else log('Versão corrigida: o total é calculado sem `unchecked`, então 2 × 2^255 estoura e o próprio Solidity (0.8+) reverte.');
       const r = await simulateAndSend(t, callData(BATCH_ABI, 'batchTransfer', [receivers, HALF]), log);
       log(r.status === '0x1' ? 'Explorado: tokens criados do nada.' : 'Bloqueado: a aritmética checada reverteu (Panic 0x11: overflow).', r.status === '0x1' ? 'err' : 'ok');
+    } }],
+  },
+  proxy: {
+    title: '🧩 Proxy não inicializado',
+    text: 'Contratos upgradeable não têm construtor: a configuração (quem é o dono) é feita por initialize(), uma tx separada. Se o proxy é implantado e initialize() ainda não foi chamado, qualquer um pode chamá-la primeiro, virar dono e sacar tudo. Na versão corrigida o proxy inicializa dentro do próprio deploy (atômico) e initialize() não roda de novo.',
+    async rows() {
+      const p = lab.proxy?.mode === cfg.mode ? lab.proxy.addr : null, atk = cfg.lab?.attacker;
+      if (!p || !atk) return [['proxy', '—', 'clique em "Implantar o proxy"']];
+      const [bal, owner, atkBal] = await Promise.all([rpc('eth_getBalance', [p, 'latest']), rpc('eth_call', [{ to: p, data: callData(PROXY_ABI, 'owner') }, 'latest']), rpc('eth_getBalance', [atk, 'latest'])]);
+      const own = '0x' + owner.slice(-40), is = (a) => a && own.toLowerCase() === a.toLowerCase();
+      const who = /^0x0+$/.test(own) ? 'ninguém (não inicializado)' : is(wallet?.address) ? 'eu' : is(atk) ? 'ATACANTE' : short(own);
+      return [['proxy', short(p), `${fmtEth(bal)} ETH`], ['dono (owner)', short(own), who], ['atacante (conta #9)', short(atk), `${fmtEth(atkBal)} ETH`]];
+    },
+    steps: [{ label: 'Implantar o proxy com 1 ETH (eu sou o dev)', async run(log) {
+      const V = cfg.mode === 'vulnerable', one = ethers.parseEther('1');
+      const deploy = async (file, name, args = [], value) => {
+        const a = await (await fetch(`/api/lab/artifact/${file}/${name}`)).json();
+        const tx = await new ethers.ContractFactory(a.abi, a.bytecode).getDeployTransaction(...args);
+        const hash = await wallet.send({ data: tx.data, value: value ? '0x' + value.toString(16) : undefined, gas: '0x4c4b40' });
+        return (await waitReceipt(hash, log)).contractAddress;
+      };
+      const file = V ? 'UninitializedProxy' : 'UninitializedProxyFixed';
+      log(`Implantando a lógica (${V ? 'VaultLogic' : 'VaultLogicFixed'})…`);
+      const logic = await deploy(file, V ? 'VaultLogic' : 'VaultLogicFixed');
+      let proxy;
+      if (V) {
+        log('Implantando o proxy com 1 ETH. O dev ainda NÃO chamou initialize(): owner = 0x0 e a janela está aberta.');
+        proxy = await deploy(file, 'VaultProxy', [logic], one);
+      } else {
+        log('Implantando o proxy já com initialize(eu) dentro do construtor: não existe janela entre deploy e init.');
+        proxy = await deploy(file, 'VaultProxyFixed', [logic, callData(PROXY_ABI, 'initialize', [wallet.address])]);
+        log('Enviando 1 ETH para o proxy (já com dono).');
+        await waitReceipt(await wallet.send({ to: proxy, value: '0x' + one.toString(16), gas: '0x30d40' }), log);
+      }
+      lab.proxy = { addr: proxy, mode: cfg.mode };
+      log(`Proxy pronto em ${proxy}. Agora clique em "Atacante".`, 'ok');
+    } }, { label: 'Atacante (conta #9): initialize(eu) + sweep(eu)', async run(log) {
+      if (lab.proxy?.mode !== cfg.mode) throw new Error('implante o proxy antes (e no modo atual)');
+      log('A conta #9 chama initialize(atacante) no proxy: se passar, ela vira o dono. Depois chama sweep() para levar o ETH.');
+      const { data } = await api('/api/lab/proxy/attack', { proxy: lab.proxy.addr });
+      for (const step of ['initialize', 'sweep']) log(`${step}(): ${data[step].ok ? 'PASSOU' : 'REVERTEU'}${data[step].reason ? ` (simulação: ${data[step].reason})` : ''}`, data[step].ok ? 'err' : 'ok');
+      log(data.sweep.ok ? 'Explorado: o atacante virou dono do proxy e levou o ETH.' : 'Bloqueado: initialize() não roda de novo e sweep() exige o dono.', data.sweep.ok ? 'err' : 'ok');
     } }],
   },
 };

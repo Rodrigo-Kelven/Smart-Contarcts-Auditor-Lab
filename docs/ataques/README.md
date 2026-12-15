@@ -9,7 +9,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 2 | [`tx.origin` / phishing](02-tx-origin.md) | documentado |
 | 3 | [Reentrância](03-reentrancia.md) | documentado |
 | 4 | [Overflow em `unchecked`](04-overflow-unchecked.md) | documentado |
-| 5 | Proxy não inicializado | pendente |
+| 5 | [Proxy não inicializado](05-proxy-nao-inicializado.md) | documentado |
 | 6 | Replay de assinatura | pendente |
 | 7 | Inflação do primeiro depositor | pendente |
 | 8 | Sanduíche / slippage | pendente |
@@ -113,6 +113,20 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`overflow: ...`) | - |
 | Documento | [`04-overflow-unchecked.md`](04-overflow-unchecked.md) | - |
 
+### Ataque 5: Proxy não inicializado
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/UninitializedProxy.sol`](../../src/vulnerable/UninitializedProxy.sol) | 48 |
+| Contrato corrigido | [`src/fixed/UninitializedProxyFixed.sol`](../../src/fixed/UninitializedProxyFixed.sol) | 51 |
+| Contrato atacante | nenhum: chamadas comuns de `initialize` e `sweep` | - |
+| Teste Foundry | [`test/exploits/NewScenarios.t.sol`](../../test/exploits/NewScenarios.t.sol) (`UninitializedProxyTest`) | - |
+| Cenário | [`lab/scenarios/proxy_nao_inicializado.json`](../../lab/scenarios/proxy_nao_inicializado.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 6: proxy) | - |
+| Loja (card "Proxy não inicializado") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.proxy`); rotas `/api/lab/artifact/*` e `/api/lab/proxy/attack` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`proxy: ...`) | - |
+| Documento | [`05-proxy-nao-inicializado.md`](05-proxy-nao-inicializado.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -149,6 +163,6 @@ local.
 |---|---|---|
 | Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
 | Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
-| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; o ataque 4 é a opção 5) | sim |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 e 5 são as opções 5 e 6) | sim |
 | Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
 | Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |

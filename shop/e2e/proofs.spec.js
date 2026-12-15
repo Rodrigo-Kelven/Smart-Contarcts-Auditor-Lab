@@ -106,6 +106,28 @@ test('overflow: batchTransfer com unchecked cria tokens do nada, so no modo vuln
   expect(bal >= half, `saldo criado do nada: ${bal}`).toBe(VULN);
 });
 
+test('proxy: initialize() aberto deixa o atacante tomar o proxy, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const initAbi = parseAbi(['function initialize(address)']);
+  let proxy;
+  if (VULN) { // dev implanta e "esquece" initialize(): a janela fica aberta
+    const logic = await t.deployContract(t.wallet, 'UninitializedProxy', 'VaultLogic');
+    proxy = await t.deployContract(t.wallet, 'UninitializedProxy', 'VaultProxy', [logic], t.parseEther('1'));
+  } else { // corrigido: deploy + initialize atomicos; so depois entra o ETH
+    const logic = await t.deployContract(t.wallet, 'UninitializedProxyFixed', 'VaultLogicFixed');
+    const initData = encodeFunctionData({ abi: initAbi, functionName: 'initialize', args: [t.payer] });
+    proxy = await t.deployContract(t.wallet, 'UninitializedProxyFixed', 'VaultProxyFixed', [logic, initData]);
+    await t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to: proxy, value: t.parseEther('1') }) });
+  }
+  const s = await newSession(playwright, baseURL);
+  const r = await (await s.post('/api/lab/proxy/attack', { data: { proxy } })).json();
+  expect(r.initialize.ok, `initialize() pelo atacante: ${r.initialize.reason}`).toBe(VULN);
+  expect(r.sweep.ok, `sweep() pelo atacante: ${r.sweep.reason}`).toBe(VULN);
+  expect(await t.pub.getBalance({ address: proxy }) === 0n, 'proxy esvaziado').toBe(VULN);
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

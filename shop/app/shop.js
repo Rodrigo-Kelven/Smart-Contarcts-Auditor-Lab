@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { formatEther, parseAbi, parseEventLogs } from 'viem';
+import { encodeFunctionData, formatEther, parseAbi, parseEventLogs } from 'viem';
 import { categories, dishes, restaurants } from './data.js';
 import { localUrl } from './guard.js';
 import { chainClients, depositedEvent, readArtifact, CLAIM_REWARD_SELECTOR } from './chain.js';
@@ -13,6 +13,9 @@ const PUBLIC = join(import.meta.dirname, '..', 'public');
 const TX = /^0x[0-9a-fA-F]{64}$/;
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const OWNER_ABI = parseAbi(['function owner() view returns (address)']);
+const PROXY_ABI = parseAbi(['function initialize(address)', 'function sweep(address)']);
+// Artefatos que o navegador pode pedir para implantar com a propria carteira (ataques 5 a 12).
+const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
 // Preco: 1 unidade do catalogo = 0.01 ETH.
 const toWei = (units) => BigInt(Math.round(units)) * 10n ** 16n;
@@ -78,7 +81,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
 
     // ---- modo (vulneravel/corrigido) e dados da chain para o front
     if (req.method === 'GET' && p === '/api/config') {
-      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null, lab: chain?.lab ?? null });
+      return send(200, { mode: MODE, payment, chainId: chain?.chainId ?? null, rpc: chain ? chain.rpcUrl : null, treasuries: chain?.treasuries ?? null, vaults: chain?.vaults ?? null, lab: chain ? { ...chain.lab, attacker: chain.attacker.account.address } : null });
     }
     if (req.method === 'POST' && p === '/api/mode') {
       const { mode: m } = await readBody();
@@ -134,6 +137,27 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
         attacker ? chain.pub.getBalance({ address: attacker }) : Promise.resolve(null),
       ]);
       return send(200, { vault: { address: vault, balanceEth: formatEther(vaultBalance) }, attacker: attacker ? { address: attacker, balanceEth: formatEther(attackerBalance) } : null });
+    }
+    // ---- ataques 5 a 12: o visitante implanta alvos/atacantes com a propria carteira (artefatos em lista fechada)
+    const art = p.match(/^\/api\/lab\/artifact\/(\w+)\/(\w+)$/);
+    if (!mock && req.method === 'GET' && art) {
+      if (!LAB_ARTIFACTS.has(`${art[1]}/${art[2]}`)) return send(400, { error: 'contrato nao permitido' });
+      return send(200, readArtifact(art[1], art[2]));
+    }
+    // Ataque 5: a conta #9 (atacante) chega primeiro no proxy que o visitante implantou e tenta initialize + sweep.
+    // Cada passo e simulado antes (o motivo do revert volta para o painel) e enviado com gas fixo (minerado mesmo revertendo).
+    if (!mock && req.method === 'POST' && p === '/api/lab/proxy/attack') {
+      const { proxy } = await readBody();
+      if (!ADDR.test(String(proxy))) return send(400, { error: 'endereco invalido' });
+      const me = chain.attacker.account.address, out = {};
+      for (const [step, fn] of [['initialize', 'initialize'], ['sweep', 'sweep']]) {
+        const data = encodeFunctionData({ abi: PROXY_ABI, functionName: fn, args: [me] });
+        const reason = await chain.pub.call({ account: me, to: proxy, data }).then(() => null, (e) => e.shortMessage ?? e.message);
+        const hash = await chain.attacker.sendTransaction({ to: proxy, data, gas: 200000n });
+        const r = await chain.pub.waitForTransactionReceipt({ hash });
+        out[step] = { ok: r.status === 'success', reason };
+      }
+      return send(200, out);
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
     if (!mock && req.method === 'POST' && p === '/api/faucet') {
