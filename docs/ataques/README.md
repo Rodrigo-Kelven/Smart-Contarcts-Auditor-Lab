@@ -11,7 +11,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 4 | [Overflow em `unchecked`](04-overflow-unchecked.md) | documentado |
 | 5 | [Proxy não inicializado](05-proxy-nao-inicializado.md) | documentado |
 | 6 | [Replay de assinatura](06-replay-de-assinatura.md) | documentado |
-| 7 | Inflação do primeiro depositor | pendente |
+| 7 | [Inflação do primeiro depositor](07-inflacao-primeiro-depositor.md) | documentado |
 | 8 | Sanduíche / slippage | pendente |
 | 9 | Oráculo spot + flash loan | pendente |
 | 10 | Liquidação abusiva | pendente |
@@ -141,6 +141,20 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`replay: ...`) | - |
 | Documento | [`06-replay-de-assinatura.md`](06-replay-de-assinatura.md) | - |
 
+### Ataque 7: Inflação do primeiro depositor
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/protocol/MiniVault.sol`](../../src/protocol/MiniVault.sol) (`MiniVaultVulnerable`) | 78 (arquivo) |
+| Contrato corrigido | [`src/protocol/MiniVault.sol`](../../src/protocol/MiniVault.sol) (`MiniVaultFixed`) | (mesmo arquivo) |
+| Contrato atacante | nenhum: `deposit(1)`, `transfer` ao vault, `redeem` | - |
+| Teste Foundry | [`test/protocol/VaultInflation.t.sol`](../../test/protocol/VaultInflation.t.sol) | - |
+| Cenário | [`lab/scenarios/inflacao_vault.json`](../../lab/scenarios/inflacao_vault.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 8: inflação) | - |
+| Loja (card "Inflação do primeiro depositor") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.vault`); rotas `/api/lab/vault/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`inflacao: ...`) | - |
+| Documento | [`07-inflacao-primeiro-depositor.md`](07-inflacao-primeiro-depositor.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -177,6 +191,6 @@ local.
 |---|---|---|
 | Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
 | Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
-| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4, 5 e 6 são as opções 5, 6 e 7) | sim |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 a 7 são as opções 5 a 8) | sim |
 | Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
 | Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |

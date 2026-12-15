@@ -307,6 +307,10 @@ const lab = {}; // estado por ataque (so memoria da aba)
 const BATCH_ABI = ['function batchTransfer(address[] receivers, uint256 value)', 'function balanceOf(address) view returns (uint256)'];
 const HALF = 2n ** 255n;
 const REPLAY_ABI = ['function withdraw(address to, uint256 amount, bytes sig)', 'function nonce() view returns (uint256)'];
+const VAULT_ABI = ['function deposit(uint256,address) returns (uint256)', 'function totalAssets() view returns (uint256)', 'function totalSupply() view returns (uint256)', 'function balanceOf(address) view returns (uint256)'];
+const TOKEN_ABI = ['function approve(address,uint256) returns (bool)', 'function balanceOf(address) view returns (uint256)'];
+const TOKEN_D = 10n ** 22n, EVE_START = TOKEN_D + 1n; // 10.000 TKN (18 casas); a Eve comeca com 10.000 TKN + 1 unidade
+const fmtTok = (v) => (Number(v / 10n ** 12n) / 1e6).toString();
 const PROXY_ABI = ['function initialize(address)', 'function sweep(address)', 'function owner() view returns (address)'];
 const ATTACKS = {
   overflow: {
@@ -410,6 +414,46 @@ const ATTACKS = {
     } }, { label: 'Usar a assinatura (clique várias vezes)', async run(log) { await this.useSig(log); } },
     { label: 'Replay: repetir a mesma assinatura até esvaziar (máx. 12)', async run(log) {
       for (let i = 0; i < 12; i++) { if (!(await this.useSig(log))) break; }
+    } }],
+  },
+  vault: {
+    title: '🏦 Inflação do primeiro depositor (vault de cotas)',
+    text: 'O vault emite cotas = depósito × totalSupply ÷ totalAssets (arredonda para baixo) e totalAssets é o saldo de tokens do contrato, que qualquer um pode aumentar com uma doação direta. A Eve deposita 1 unidade (1 cota) e doa 10.000 TKN ao vault: cada cota passa a valer ~10.000 TKN. Quando a vítima deposita 10.000, o cálculo dá 0 cotas e o depósito vira da Eve. No vault corrigido há cotas e ativos virtuais, então a doação não infla o preço de forma lucrativa.',
+    async rows() {
+      const v = lab.vault?.mode === cfg.mode ? lab.vault : null, eve = cfg.lab?.attacker;
+      if (!v || !eve) return [['vault', '—', 'clique em "Preparar"']];
+      const me = wallet.address;
+      const [ta, ts, mine, myTok, eveTok] = await Promise.all([readUint(v.vault, VAULT_ABI, 'totalAssets'), readUint(v.vault, VAULT_ABI, 'totalSupply'), readUint(v.vault, VAULT_ABI, 'balanceOf', [me]), readUint(v.token, TOKEN_ABI, 'balanceOf', [me]), readUint(v.token, TOKEN_ABI, 'balanceOf', [eve])]);
+      return [['vault: ativos totais', short(v.vault), `${fmtTok(ta)} TKN`], ['vault: cotas emitidas', short(v.vault), ts.toString()], ['minhas cotas (vítima)', short(me), mine.toString()],
+        ['meus tokens', short(me), `${fmtTok(myTok)} TKN`], ['Eve (atacante, conta #9)', short(eve), `${fmtTok(eveTok)} TKN`]];
+    },
+    steps: [{ label: 'Preparar: vault novo; a Eve deposita 1 unidade e doa 10.000 TKN', async run(log) {
+      const V = cfg.mode === 'vulnerable';
+      log('Criando um token e um vault novos. Você recebe 10.000 TKN; a Eve (conta #9) recebe 10.000 TKN + 1 unidade.');
+      const v = await labApi('/api/lab/vault/new', { to: wallet.address });
+      if (!v.vault) throw new Error(v.error ?? 'não foi possível criar o vault');
+      lab.vault = { vault: v.vault, token: v.token, mode: cfg.mode };
+      log('A Eve deposita 1 unidade (vira 1 cota) e DOA 10.000 TKN direto ao vault (transfer, sem passar por deposit).');
+      const e = await labApi('/api/lab/vault/eve', { vault: v.vault, action: 'inflate' });
+      if (e.error) throw new Error(e.error);
+      log(V ? 'Agora totalAssets ≈ 10.000 TKN e totalSupply = 1 cota: cada cota "vale" ~10.000 TKN. Próximo: o depósito da vítima.'
+        : 'Vault corrigido: a conta soma 10^6 cotas e 1 unidade virtuais, então a doação de 10.000 TKN infla muito pouco o preço da cota.', 'ok');
+    } }, { label: 'Depositar 10.000 TKN (eu sou a vítima)', async run(log) {
+      const v = lab.vault; if (v?.mode !== cfg.mode) throw new Error('prepare o vault antes (no modo atual)');
+      log('1/2: approve de 10.000 TKN para o vault.');
+      await waitReceipt(await wallet.send({ to: v.token, data: callData(TOKEN_ABI, 'approve', [v.vault, TOKEN_D]), gas: '0x30d40' }), log);
+      if (cfg.mode === 'vulnerable') log('2/2: deposit(10.000). Conta do vault: cotas = 10.000e18 × 1 ÷ (10.000e18 + 1) = 0,99999… → arredonda para 0. Ele aceita 0 cotas e fica com os tokens.');
+      else log('2/2: deposit(10.000) no vault corrigido (cotas virtuais; exige pelo menos 1 cota).');
+      await simulateAndSend(v.vault, callData(VAULT_ABI, 'deposit', [TOKEN_D, wallet.address]), log, '0x7a120');
+      const mine = await readUint(v.vault, VAULT_ABI, 'balanceOf', [wallet.address]);
+      log(mine === 0n ? 'Depositei 10.000 TKN e recebi 0 cotas: o depósito já não é meu.' : `Recebi ${mine} cotas: meu depósito está representado no vault.`, mine === 0n ? 'err' : 'ok');
+    } }, { label: 'A Eve resgata a cota dela', async run(log) {
+      const v = lab.vault; if (v?.mode !== cfg.mode) throw new Error('prepare o vault antes (no modo atual)');
+      const r = await labApi('/api/lab/vault/eve', { vault: v.vault, action: 'redeem' });
+      if (r.error) throw new Error(r.error);
+      const now = BigInt(r.eveTokens), diff = now - EVE_START;
+      log(diff > 0n ? `Explorado: a Eve resgatou a cota e ficou com ${fmtTok(now)} TKN (lucro de ${fmtTok(diff)} TKN, que eram da vítima).`
+        : `Bloqueado: a Eve ficou com ${fmtTok(now)} TKN (prejuízo de ${fmtTok(-diff)} TKN). O ataque não compensa.`, diff > 0n ? 'err' : 'ok');
     } }],
   },
 };

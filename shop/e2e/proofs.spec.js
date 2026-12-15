@@ -146,6 +146,24 @@ test('replay: a mesma assinatura autoriza varios saques, so no modo vulneravel',
   await s.dispose();
 });
 
+test('inflacao: o 1o depositor infla a cota e a vitima recebe 0 cotas, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const D = t.parseEther('10000');
+  const { vault, token } = await (await s.post('/api/lab/vault/new', { data: { to: t.payer } })).json();
+  await s.post('/api/lab/vault/eve', { data: { vault, action: 'inflate' } }); // Eve: deposita 1 unidade e doa 10.000
+  const tokenAbi = parseAbi(['function approve(address,uint256) returns (bool)']), vaultAbi = parseAbi(['function deposit(uint256,address) returns (uint256)', 'function balanceOf(address) view returns (uint256)']);
+  const send = async (to, abi, functionName, args) => t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to, data: encodeFunctionData({ abi, functionName, args }), gas: 400000n }) });
+  await send(token, tokenAbi, 'approve', [vault, D]);
+  await send(vault, vaultAbi, 'deposit', [D, t.payer]); // a vitima deposita 10.000
+  const shares = await t.pub.readContract({ address: vault, abi: vaultAbi, functionName: 'balanceOf', args: [t.payer] });
+  expect(shares === 0n, `cotas da vitima: ${shares}`).toBe(VULN);
+  const r = await (await s.post('/api/lab/vault/eve', { data: { vault, action: 'redeem' } })).json();
+  expect(BigInt(r.eveTokens) > D + 1n, `tokens da Eve ao final: ${r.eveTokens}`).toBe(VULN); // lucro no vulneravel, prejuizo no corrigido
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);
