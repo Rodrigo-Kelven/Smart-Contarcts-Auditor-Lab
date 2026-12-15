@@ -98,12 +98,16 @@ Rotas: `GET /api/lab/artifact/<Arquivo>/<Contrato>` (ABI + bytecode, lista fecha
 - Navegador (carteira gerada): vulnerável mostra "Explorado", corrigido mostra "Bloqueado".
 
 ## Correção
-Duas camadas, uma suficiente isoladamente:
+Na vida real, blindar um sistema assim exige três travas. As duas primeiras protegem o **proxy** (o
+cofre) e este laboratório implementa ambas; a terceira protege a **lógica** (o cérebro):
 1. **Inicialização atômica**: passar `initData` no construtor do proxy, de modo que deploy e `initialize`
    ocorram na **mesma transação**. Não existe janela para *front-run* (é o que `VaultProxyFixed` faz, e o
    que `new ERC1967Proxy(impl, abi.encodeCall(...))` da OpenZeppelin faz).
 2. **Trava de uso único**: o modificador `initializer` da OpenZeppelin (ou a flag `initialized` do
    `VaultLogicFixed`) faz o segundo `initialize()` reverter.
+3. **Trancar a lógica**: chamar `_disableInitializers()` no construtor da implementação, para que ninguém
+   a inicialize diretamente. Este laboratório **não** faz isso (veja o limite abaixo); foi a falta
+   dessa trava que causou o congelamento da Parity em novembro de 2017.
 
 ### Limite deste laboratório: a implementação também precisa ser travada
 `VaultLogicFixed` **não** tem `_disableInitializers()` no construtor. Isso significa que a **lógica,
