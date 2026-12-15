@@ -123,6 +123,44 @@ tirar essa proteção quando há **prova local** de que o valor não estoura (ex
 4. `r1` e `r2` passam a ter `2^255` cada. O atacante pode vender esses tokens no mercado, esvaziar um pool
    ou minerar votos de governança.
 
+## Onde está o dinheiro? (por que as wallets "parecem vazias")
+Dúvida comum ao rodar o ataque: o painel mostra o receptor com `2^255`, mas a wallet dele continua com 0 ETH
+e nenhuma carteira ou explorador mostra "dinheiro novo". É assim mesmo, porque **nenhum ETH se move**.
+
+### O que acontece na transação
+- **Valor da tx: 0 ETH.** O atacante não envia nem recebe ETH. Só paga a taxa de gás (frações de ETH), então o
+  saldo de ETH dele cai um pouco.
+- **O que muda:** duas posições do mapping `balanceOf[...]` dentro do contrato do token. Cada receptor passa de
+  `0` para `2^255`. É só um número gravado no armazenamento do contrato; nenhum ETH existe ali.
+- **De onde vem esse número:** de lugar nenhum. O contrato faz `balanceOf[r] += 2^255` e **não desconta nada de
+  ninguém**, porque o total estourou e virou 0 (`2 × 2^255 = 2^256 ≡ 0`). Por isso o saldo do atacante
+  continua `0`: ele não perdeu nem ganhou token, e os receptores ganharam do nada.
+
+### Por que a wallet parece vazia
+1. **Os receptores guardam token, não ETH.** Dora, MetaMask e qualquer explorador mostram o saldo em ETH no
+   topo, e esse continua 0.
+2. **`UncheckedBatchToken` não é um ERC-20 completo.** Tem `balanceOf`, mas não emite o evento `Transfer` e não
+   tem `symbol` nem `decimals`. Os exploradores só listam tokens que emitem `Transfer`, então esses saldos não
+   aparecem na aba "Tokens" da wallet. Eles só são visíveis consultando o contrato:
+   ```bash
+   cast call <endereço do token> 'balanceOf(address)(uint256)' <endereço do receptor> --rpc-url $RPC_URL
+   # 57896044618658097711785492504343953926634992332820282019728792003956564819968  (= 2^255)
+   ```
+   Na aba "State Changes" da transação (Dora) também dá para ver os dois slots do mapping mudando.
+
+### Então onde está o prejuízo?
+- **Neste laboratório, em lugar nenhum.** É um token de teste sem valor, e o ataque prova só a falha de
+  aritmética.
+- **Num protocolo real, o prejuízo é o dinheiro dos outros.** O dano depende de o token valer algo: se ele
+  estiver listado em um AMM ou aceito como colateral em um protocolo de empréstimo, o atacante vende os
+  `2^255` tokens (ou toma emprestado contra eles) e **saca o ETH ou as stablecoins dos demais participantes**.
+  O dinheiro que sai é o do pool, não o do dono do token.
+- **Caso real:** no BeautyChain (2018) os tokens criados do nada foram vendidos nas exchanges e o preço
+  foi a zero (ver "Caso real").
+
+Resumo: o ataque cria **direito a receber** sem criar **ativo real**. O prejuízo só aparece quando alguém aceita
+esse direito em troca de valor.
+
 ## Replicar no Foundry
 ```bash
 forge test --match-contract UncheckedOverflowTest -vv

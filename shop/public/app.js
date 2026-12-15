@@ -304,7 +304,7 @@ const PROXY_ABI = ['function initialize(address)', 'function sweep(address)', 'f
 const ATTACKS = {
   overflow: {
     title: '🔢 Overflow em unchecked (batchTransfer)',
-    text: 'O token calcula o total do lote com `unchecked`: receptores × valor. Com 2 receptores e valor 2^255, o total é 2^256, que estoura e vira 0. O `require(saldo >= 0)` passa mesmo com saldo zero e cada receptor ganha 2^255 do nada. Na versão corrigida a conta é checada e a transação reverte (Panic 0x11).',
+    text: 'O token calcula o total do lote com `unchecked`: receptores × valor. Com 2 receptores e valor 2^255, o total é 2^256, que estoura e vira 0. O `require(saldo >= 0)` passa mesmo com saldo zero e cada receptor ganha 2^255 do nada. Na versão corrigida a conta é checada e a transação reverte (Panic 0x11). Atenção: o saldo criado é de token (um número no armazenamento do contrato), não ETH: nenhum ETH se move e as wallets continuam com 0 ETH. O prejuízo real só aparece se o token valer algo (listado num AMM ou aceito como colateral), quando o atacante o vende e leva o dinheiro dos outros.',
     target: () => cfg.lab?.unchecked?.[cfg.mode],
     async rows() {
       const t = this.target(); if (!t) return [['token', '—', 'sem alvo: reimplante os contratos (./lab/lab.sh)']];
