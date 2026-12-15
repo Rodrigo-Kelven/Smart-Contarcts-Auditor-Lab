@@ -6,6 +6,30 @@ Nível: o mais simples. Não precisa de contrato atacante, só de uma chamada.
 `UnprotectedTreasury` grava um `owner` no construtor, mas `withdrawAll()` nunca o consulta.
 Qualquer endereço chama a função e recebe **todo** o saldo.
 
+## Analogia
+Imagine um cofre de banco com uma placa escrita "Propriedade do João", mas a porta não tem
+fechadura. Qualquer pessoa que entrar na sala e apertar o botão "Sacar Tudo" leva o dinheiro,
+porque ninguém confere o documento de quem apertou o botão.
+
+Esta é a falha mais básica de segurança em contratos inteligentes: o **Controle de Acesso
+Ausente** (*Missing Access Control*).
+
+## O que é o problema
+Quando o contrato é criado, o programador anota na memória quem é o dono (`owner`). Porém, ao
+escrever a função que saca todo o dinheiro (`withdrawAll`), esqueceu a trava que pergunta:
+"quem está pedindo esse saque é o dono?".
+
+Como a função é pública (`external`), qualquer pessoa na internet pode "apertar o botão" e o
+contrato obedece, transferindo todo o saldo (`address(this).balance`) para quem chamou
+(`msg.sender`).
+
+## Como o ataque acontece
+É o ataque mais simples que existe: não exige nenhum código malicioso complexo.
+1. O hacker (chamado de `eve` no exercício) lê o código público do contrato.
+2. Ele vê o botão `withdrawAll()` aberto para qualquer um.
+3. Conecta a própria carteira e chama essa função diretamente.
+4. O contrato pega todo o dinheiro (no teste, 20 ETH) e envia para a carteira do hacker.
+
 ## Arquivos
 | Papel | Arquivo |
 |---|---|

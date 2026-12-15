@@ -36,7 +36,7 @@ async function connectMM() {
   catch (e) { log(`Não deu para atualizar a rede (${e.message}). No MetaMask: Redes → "Lab Real" → excluir, e conecte de novo.`, 'err'); }
   await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
   const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-  setWallet({ kind: 'mm', address, send: (tx) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: address, maxFeePerGas: '0x2540be400', maxPriorityFeePerGas: '0x3b9aca00', ...tx }] }) }); // taxa folgada: a base fee do lab é de poucos wei e oscila com os bots
+  setWallet({ kind: 'mm', address, send: async (tx) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: address, nonce: await rpc('eth_getTransactionCount', [address, 'latest']), maxFeePerGas: '0x2540be400', maxPriorityFeePerGas: '0x3b9aca00', ...tx }] }) }); // taxa folgada: a base fee do lab é de poucos wei e oscila com os bots
 }
 async function useGenerated() {
   const saved = sessionStorage.getItem('genkey'); // so nesta aba; chave de laboratorio, sem valor real

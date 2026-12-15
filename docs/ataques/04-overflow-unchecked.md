@@ -10,7 +10,14 @@ Desde o Solidity 0.8, somar, subtrair e multiplicar **revertem** quando o result
 Dentro de um bloco `unchecked { ... }` essa proteção some e o número "dá a volta", como o odômetro de um
 carro que passa de 999999 e volta para 000000.
 
-`UncheckedBatchToken.batchTransfer(receivers, value)` calcula o total do lote com `unchecked`:
+`UncheckedBatchToken` permite enviar tokens a várias pessoas de uma vez com
+`batchTransfer(receivers, value)`:
+- `receivers`: a lista de quem vai receber.
+- `value`: quanto **cada** pessoa recebe.
+
+Para saber se o remetente tem saldo, o contrato calcula `total = quantidade_de_pessoas * valor_de_cada_uma`.
+Para economizar gás, o programador pôs essa multiplicação num bloco `unchecked`, que desliga o "fiscal"
+de estouro do Solidity (teto de `2^256 - 1`). Ou seja, o total do lote é calculado com `unchecked`:
 
 ```solidity
 uint256 total;

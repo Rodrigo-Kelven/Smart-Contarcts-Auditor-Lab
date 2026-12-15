@@ -4,8 +4,6 @@ Nível: precisa de **um contrato atacante** com uma função `receive()`/`fallba
 volta o contrato-alvo. É o bug clássico do hack do The DAO (2016) e um dos motivos pelos quais
 Ethereum teve o hard fork controverso que originou o Ethereum Classic.
 
-* Lembrar de anotar que o dinheiro que eu com minha wallet (metamask) insiro em qualquer pool de liquidez que nao esteja corrijida, os atacantes, wallets ou contratos, que recebem, porque eles "substituiram" o fluxo, fazendo com que solicitem saques em sequência, fazendo com que a validação de recebimento do saque do pool de liquidez seja "burlada" por falha de estrutura de fluxo.
-Resumindo, qunado realizo uma transação inserindo ETH na pool, o atacante que recebe. 
 
 ## Resumo
 `ReentrancyVault.withdraw()` manda o ETH do usuário (chamada externa, `INTERACTION`) **antes** de
@@ -18,6 +16,15 @@ terminar — e o saldo do atacante no cofre ainda está com o valor original, po
 zera só roda depois do `call`. O atacante chama `withdraw()` de novo, de dentro do `receive()`,
 e o cofre manda o ETH outra vez. Isso se repete até o cofre ficar sem saldo (ou até o atacante
 parar, ou até o limite de gas da transação).
+
+## O que acontece com o dinheiro dos outros usuários
+O atacante não desvia a transação de ninguém no meio do caminho. Todos depositam no **mesmo
+cofre**, e é aí que o dano acontece:
+1. Você e outros usuários depositam ETH no cofre, confiando que o dinheiro está guardado.
+2. O atacante deposita uma quantia pequena (ex.: 1 ETH) para ganhar o direito de sacar.
+3. Um contrato atacante pede o saque em loop, antes de o cofre atualizar o saldo dele.
+4. Como o saldo do atacante nunca zera durante o loop, ele drena também o que você e os outros
+   depositaram. Quando você for sacar, o cofre estará vazio.
 
 ## Checks-Effects-Interactions (CEI)
 
