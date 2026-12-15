@@ -21,7 +21,7 @@ const SWAP_ABI = parseAbi(['function swapExactTokensForTokens(uint256,uint256,ad
 const FACTORY_ABI = parseAbi(['function createPair(address,address) returns (address)']);
 const LIQ_ABI = parseAbi(['function liquidate(address,uint256) returns (uint256)']);
 const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
-const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker']);
+const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker', 'GovFlashAttacker/GovFlashAttacker']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
 // Preco: 1 unidade do catalogo = 0.01 ETH.
 const toWei = (units) => BigInt(Math.round(units)) * 10n ** 16n;
@@ -342,6 +342,23 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
           return send(200, { ok: r.status === 'success', reason, eveB: eveB.toString() });
         }
         return send(400, { error: 'acao invalida' });
+      } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
+    }
+    // Ataque 11 (governanca por flash loan): alvo novo por execucao (tesouro de 2 ETH que "se gasta"): token de governanca, flash lender (1.000) e governor.
+    // Vulneravel: token comum + governor que conta balanceOf no voto. Corrigido: token com checkpoints + governor com snapshot.
+    // O atacante e contrato do visitante (GovFlashAttacker); aqui so se prepara o alvo.
+    if (!mock && req.method === 'POST' && p === '/api/lab/gov/new') {
+      try {
+        const f = chain.funder, from = f.account.address, K = 10n ** 18n, gas = 3_000_000n, V = MODE === 'vulnerable';
+        const nonce0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+        const [token, lender, gov] = [0, 1, 2].map((i) => getContractAddress({ from, nonce: BigInt(nonce0 + i) }));
+        const dep = (file, name, args, value) => (n) => { const { abi, bytecode } = readArtifact(file, name); return f.deployContract({ abi, bytecode, args, nonce: n, gas, value }); };
+        const mint = (to, v) => (n) => f.writeContract({ address: token, abi: ERC20_ABI, functionName: 'mint', args: [to, v], nonce: n, gas: 300000n });
+        await labBatch(f, [V ? dep('MockERC20', 'MockERC20', ['Gov', 'GOV']) : dep('SnapshotGovernorFixed', 'GovTokenVotes', []),
+          dep('SimpleFlashLender', 'SimpleFlashLender', [token, 0n]),
+          V ? dep('SnapshotlessGovernor', 'SnapshotlessGovernor', [token, 600n * K], 2n * K) : dep('SnapshotGovernorFixed', 'SnapshotGovernorFixed', [token, 600n * K], 2n * K),
+          mint(lender, 1000n * K), mint(from, 400n * K)]); // 400 GOV com um terceiro: so ha 600 de quorum
+        return send(200, { token, lender, gov, mode: MODE });
       } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.

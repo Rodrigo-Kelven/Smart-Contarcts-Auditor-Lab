@@ -20,6 +20,7 @@ const rows = [
   ['pagamento', 'Pagamento on-chain nao conferido', 'A04/A08 Integridade'],
   ['xss', 'XSS refletido na busca', 'A03 Injection'],
   ['overflow', 'Overflow em unchecked (token)', 'SWC-101 Integer Overflow'],
+  ['governanca', 'Governanca por flash loan (voto sem snapshot)', 'A04 Insecure Design'],
   ['liquidacao', 'Liquidacao abusiva (preco spot)', 'A04 Insecure Design'],
   ['flash', 'Oraculo spot + flash loan', 'A04 Insecure Design'],
   ['sanduiche', 'Sanduiche / slippage ignorado (MEV)', 'A04 Insecure Design'],
