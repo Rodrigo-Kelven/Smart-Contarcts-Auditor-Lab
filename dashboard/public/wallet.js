@@ -36,7 +36,7 @@ async function connectMM() {
   catch (e) { log(`Não deu para atualizar a rede (${e.message}). No MetaMask: Redes → "Lab Real" → excluir, e conecte de novo.`, 'err'); }
   await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] });
   const [address] = await window.ethereum.request({ method: 'eth_requestAccounts' });
-  setWallet({ kind: 'mm', address, send: (tx) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: address, ...tx }] }) });
+  setWallet({ kind: 'mm', address, send: (tx) => window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from: address, maxFeePerGas: '0x2540be400', maxPriorityFeePerGas: '0x3b9aca00', ...tx }] }) }); // taxa folgada: a base fee do lab é de poucos wei e oscila com os bots
 }
 async function useGenerated() {
   const saved = sessionStorage.getItem('genkey'); // so nesta aba; chave de laboratorio, sem valor real
@@ -46,7 +46,9 @@ async function useGenerated() {
   const signer = w.connect(provider);
   const { data } = await api('/api/faucet', { address: w.address });
   log(data.funded ? 'Faucet: +5 ETH' : 'Faucet: já tem saldo');
-  setWallet({ kind: 'gen', address: w.address, send: async (tx) => (await signer.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ?? 0, gasLimit: tx.gas ?? 200000 })).hash });
+  setWallet({ kind: 'gen', address: w.address, send: async (tx) => (await signer.sendTransaction({ to: tx.to, data: tx.data, value: tx.value ?? 0, gasLimit: tx.gas ?? 200000,
+    // nonce 'latest' (um 'pending' inflado deixa a tx presa em "queued" por buraco de nonce) e taxa folgada (a base fee oscila com os bots)
+    nonce: await signer.getNonce('latest'), maxFeePerGas: 10n ** 10n, maxPriorityFeePerGas: 10n ** 9n })).hash });
 }
 const callData = (abi, fn, args = []) => new ethers.Interface(abi).encodeFunctionData(fn, args);
 const readUint = async (to, abi, fn, args = []) => BigInt(await rpc('eth_call', [{ to, data: callData(abi, fn, args) }, 'latest']));
