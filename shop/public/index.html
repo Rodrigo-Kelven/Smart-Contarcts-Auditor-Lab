@@ -16,8 +16,22 @@
   </label>
   <button type="button" class="ghost" id="theme" aria-label="Alternar tema">🌓</button>
 </header>
+<nav class="tabs" id="tabs" aria-label="Seções">
+  <button type="button" class="chip" data-tab="delivery">🛵 Delivery</button>
+  <button type="button" class="chip" data-tab="swap">🔄 Swap/Pool</button>
+  <button type="button" class="chip" data-tab="ataques">⚔️ Ataques</button>
+</nav>
+<div class="wallet-bar">
+  <section class="wallet" id="wallet">
+    <h3>👛 Carteira</h3>
+    <button type="button" id="connect-mm">Conectar MetaMask</button>
+    <button type="button" id="gen-wallet">Usar carteira gerada</button>
+    <div class="mono" id="acct">não conectada</div>
+    <div>Saldo: <span id="bal">-</span> ETH</div>
+  </section>
+</div>
 
-<div class="layout">
+<div class="layout tab" id="tab-delivery" data-tab="delivery">
   <main>
     <section class="hero">
       <h1>Peça o que der fome 🍽️</h1>
@@ -31,13 +45,6 @@
     <h2>🧺 Carrinho</h2>
     <ul id="cart"></ul>
     <div class="total-row"><span>Total</span><span><span id="cart-total">0.00</span> ETH</span></div>
-    <section class="wallet" id="wallet">
-      <h3>👛 Carteira</h3>
-      <button type="button" id="connect-mm">Conectar MetaMask</button>
-      <button type="button" id="gen-wallet">Usar carteira gerada</button>
-      <div class="mono" id="acct">não conectada</div>
-      <div>Saldo: <span id="bal">-</span> ETH</div>
-    </section>
     <div class="checkout"><button id="checkout">Finalizar pedido</button></div>
     <section id="payment" hidden>
       <h2>💳 Pagamento</h2>
@@ -55,13 +62,6 @@
     </section>
     <h3>Meus pedidos</h3>
     <ul class="orders" id="orders"></ul>
-    <section class="treasury" id="treasury-box">
-      <h3>🏦 Tesouraria da loja</h3>
-      <p><small>Onde o ETH dos pedidos fica guardado. <code>withdrawAll()</code> deveria ser só do dono.</small></p>
-      <table><tr><th>Contrato</th><th>Dono</th><th>Saldo (ETH)</th></tr><tr id="row-vulnerable"></tr><tr id="row-fixed"></tr></table>
-      <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
-      <pre id="log" class="mono"></pre>
-    </section>
     <section class="treasury phishing" id="phishing-box">
       <h3>🎁 Produtos grátis (isca de phishing)</h3>
       <p><small>A carteira de teste usa <code>tx.origin</code> em vez de <code>msg.sender</code> para autorizar saques. "Resgatar" chama um contrato-isca que, por trás, drena SUA carteira-vítima de teste &mdash; o mesmo golpe de sites falsos de airdrop.</small></p>
@@ -72,6 +72,21 @@
       <button type="button" id="phishing-prepare">Ativar simulação (criar minha carteira-vítima)</button>
       <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-phishing-wallet"></tr><tr id="row-phishing-attacker"></tr></table>
       <pre id="phishing-log" class="mono"></pre>
+    </section>
+  </aside>
+</div>
+<div class="layout tab" id="tab-swap" data-tab="swap" hidden>
+  <main><section class="hero"><h1>Swap e Pool 🔄</h1><p>Mercado AMM com tokens e pools. Em construção (fase 2).</p></section></main>
+</div>
+<div class="layout tab" id="tab-ataques" data-tab="ataques" hidden>
+  <main>
+    <section class="hero"><h1>Laboratório de ataques ⚔️</h1><p>Cada ataque pode ser reproduzido aqui, nos contratos vulneráveis ou corrigidos (seletor no topo).</p></section>
+    <section class="treasury" id="treasury-box">
+      <h3>🏦 Tesouraria da loja</h3>
+      <p><small>Onde o ETH dos pedidos fica guardado. <code>withdrawAll()</code> deveria ser só do dono.</small></p>
+      <table><tr><th>Contrato</th><th>Dono</th><th>Saldo (ETH)</th></tr><tr id="row-vulnerable"></tr><tr id="row-fixed"></tr></table>
+      <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
+      <pre id="log" class="mono"></pre>
     </section>
     <section class="treasury reentrancy" id="reentrancy-box">
       <h3>🏦 Cofre com reentrância</h3>
@@ -84,7 +99,7 @@
       <pre id="reentrancy-log" class="mono"></pre>
     </section>
     <div id="lab-attacks"></div>
-  </aside>
+  </main>
 </div>
 <div id="toasts" aria-live="polite"></div>
 <script src="/vendor/ethers.js"></script>

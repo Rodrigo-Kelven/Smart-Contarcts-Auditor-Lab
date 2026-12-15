@@ -648,14 +648,27 @@ const ATTACKS = {
     } }],
   },
 };
+// familias de ataque (aba Ataques): id do ATTACKS -> familia; 'acesso' = tesouraria/reentrancia fixas do HTML
+const FAMILIES = { acesso: '🔑 Acesso e assinatura', calculo: '🔢 Aritmética e proxy', reentrancia: '🔁 Reentrância', amm: '🥪 AMM / MEV', defi: '🏦 Oráculo, empréstimo e governança' };
+const FAMILY_OF = { replay: 'acesso', overflow: 'calculo', proxy: 'calculo', vault: 'amm', sandwich: 'amm', flash: 'defi', liq: 'defi', gov: 'defi', ro: 'reentrancia' };
+const FIXED_FAMILY = { 'treasury-box': 'acesso', 'reentrancy-box': 'reentrancia' };
+function filterFamily(f) {
+  document.querySelectorAll('#family-chips .chip').forEach((c) => c.classList.toggle('active', c.dataset.family === f));
+  for (const [id, fam] of Object.entries(FIXED_FAMILY)) $(id).hidden = f !== 'todas' && fam !== f;
+  document.querySelectorAll('#lab-attacks > section').forEach((s) => { s.hidden = f !== 'todas' && s.dataset.family !== f; });
+}
 function renderLab() {
   const box = $('lab-attacks'); if (!box || box.childElementCount) return;
+  box.before(el('nav', { className: 'chips', id: 'family-chips' }, ...[['todas', 'Todas'], ...Object.entries(FAMILIES)].map(([f, t]) => {
+    const b = el('button', { type: 'button', className: 'chip', textContent: t, onclick: () => filterFamily(f) }); b.dataset.family = f; return b;
+  })));
   for (const [id, a] of Object.entries(ATTACKS)) {
     box.append(el('section', { className: 'treasury', id: `lab-${id}` },
       el('h3', { textContent: a.title }), el('p', {}, el('small', { textContent: a.text })),
       el('table', { id: `lab-${id}-rows` }),
       ...a.steps.map((s, i) => el('button', { type: 'button', className: 'bad', textContent: s.label, onclick: () => runStep(id, i) })),
       el('pre', { className: 'mono', id: `lab-${id}-log` })));
+    box.lastElementChild.dataset.family = FAMILY_OF[id];
   }
 }
 async function refreshLab() {
@@ -673,11 +686,22 @@ async function runStep(id, i) {
   refreshBalance().catch(() => {}); refreshLab();
 }
 
+// abas: Delivery | Swap/Pool | Ataques (hash na URL; secoes .tab com data-tab)
+function showTab(name) {
+  if (!document.querySelector(`.tab[data-tab="${name}"]`)) name = 'delivery';
+  document.querySelectorAll('.tab').forEach((t) => { t.hidden = t.dataset.tab !== name; });
+  document.querySelectorAll('#tabs .chip').forEach((c) => c.classList.toggle('active', c.dataset.tab === name));
+  if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+}
+if ($('tabs')) {
+  $('tabs').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) showTab(t.dataset.tab); };
+  showTab(location.hash.slice(1) || 'delivery'); addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+}
 if ($('connect-mm')) {
   fetch('/api/config').then((r) => r.json()).then((c) => {
     cfg = c; $('mode').value = c.mode;
     if (c.payment !== 'chain') { $('wallet').hidden = true; $('treasury-box').hidden = true; $('phishing-box').hidden = true; $('reentrancy-box').hidden = true; $('lab-attacks').hidden = true; $('pay').hidden = true; document.querySelector('details').open = true; return; }
-    renderLab(); refreshTreasury(); refreshPhishing(); refreshReentrancy(); refreshLab(); setInterval(() => { refreshTreasury().catch(() => {}); refreshPhishing().catch(() => {}); refreshReentrancy().catch(() => {}); refreshLab().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
+    renderLab(); filterFamily('todas'); refreshTreasury(); refreshPhishing(); refreshReentrancy(); refreshLab(); setInterval(() => { refreshTreasury().catch(() => {}); refreshPhishing().catch(() => {}); refreshReentrancy().catch(() => {}); refreshLab().catch(() => {}); refreshBalance().catch(() => {}); }, 5000);
   });
   $('mode').onchange = async () => { await api('/api/mode', { mode: $('mode').value }); cfg.mode = $('mode').value; toast(`Contratos ${cfg.mode === 'vulnerable' ? 'vulneráveis' : 'corrigidos'}`); refreshTreasury(); loadPhishing(); refreshPhishing(); lastAttacker = null; refreshReentrancy(); refreshLab(); };
   $('connect-mm').onclick = () => connectMM().catch((e) => toast(e.message));
