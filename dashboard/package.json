@@ -1,11 +1,23 @@
 {
   "name": "lab-dashboard",
   "version": "1.0.0",
-  "description": "Painel ao vivo do laboratorio (somente chain local, somente leitura)",
+  "description": "Painel ao vivo do laboratorio: monitor, mercado AMM com bots e ataques (somente chain local)",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
+  "scripts": {
+    "start": "node server.js",
+    "e2e": "node scripts/run.mjs normal",
+    "e2e:attack": "node scripts/run.mjs attack",
+    "e2e:fixed": "node scripts/run.mjs fixed",
+    "e2e:all": "node scripts/run.mjs all"
+  },
   "license": "MIT",
   "type": "module",
   "private": true,
-  "dependencies": { "viem": "2.58.10" }
+  "dependencies": {
+    "viem": "2.58.10",
+    "ethers": "6.17.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
 }

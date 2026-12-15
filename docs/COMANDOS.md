@@ -65,7 +65,7 @@ chain id), gravado pelo `chain-up.sh`. As chaves vêm da **mnemônica pública d
 | `dashboard` | Painel ao vivo | `http://127.0.0.1:8787` |
 | `bots` | Bots com atividade aleatória completa | - |
 | `bots-transfers` | Bots só de transferências ETH/token | - |
-| `loja` | Loja didática única, paga em ETH na tesouraria; seletor de contratos vulneráveis/corrigidos na página; abas Delivery, Swap/Pool (mercado AMM com bots configuráveis) e Ataques; "produtos grátis" simula phishing via `tx.origin` | `http://127.0.0.1:3001` |
+| `loja` | Loja didática única, paga em ETH na tesouraria; seletor de contratos vulneráveis/corrigidos na página; só Delivery e "produtos grátis" (phishing via `tx.origin`); Swap/Pool e ataques ficam no `dashboard`. Simula phishing via `tx.origin` | `http://127.0.0.1:3001` |
 
 **Detalhes que importam:**
 - `start deploy` detecta deploy **obsoleto** (a Kurtosis reaproveita o chain id; um `broadcast/`
@@ -126,10 +126,10 @@ só assina pelo MetaMask.
 
 ### `./lab/dashboard.sh`
 
-**O que faz:** painel web **somente leitura** em `http://127.0.0.1:8787`. Mostra blocos, gás,
+**O que faz:** painel web em `http://127.0.0.1:8787`. Mostra blocos, gás,
 todas as transações decodificadas, estado do protocolo (pool, mercados, vaults), consenso
 real (slots, épocas, validadores via Beacon API) e **alertas de ataque** por heurística.
-Escuta só em 127.0.0.1. `DASH_PORT` muda a porta. Precisa de Node.js 20+ (instala o `viem` na primeira vez).
+Também é interativo: abas **Pools** (40 pools, até 200 bots, clique na pool para ver todas as transações dela) e **Ataques** (tesouraria, reentrância e 4 a 12, com MetaMask ou carteira gerada; envia tx com as contas da mnemônica pública). Escuta só em 127.0.0.1, e só aceita requisições com Host/Origin locais. `DASH_PORT` muda a porta. Precisa de Node.js 20+ (instala o `viem` na primeira vez).
 
 - **Aba Mempool:** transações pendentes ordenadas por gorjeta, com tipo, gas price, idade;
   swaps destacados e marcação de front-run/back-run (aproximação).

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Painel web ao vivo da rede local: blocos, transacoes, alertas de ataque, estado do
-# protocolo e slots/epocas/validadores REAIS (Beacon API). Somente leitura, so em 127.0.0.1.
+# protocolo e slots/epocas/validadores REAIS (Beacon API). Interativo (abas Pools e Ataques enviam tx com as contas PUBLICAS da mnemonica), so em 127.0.0.1.
 # Rode em OUTRO terminal, com a rede no ar (./lab/chain-up.sh), e abra http://127.0.0.1:8787
 #
 # Variavel: DASH_PORT (8787). RPC, Beacon e chain id vem de ./lab/chain-up.sh (chain.env).

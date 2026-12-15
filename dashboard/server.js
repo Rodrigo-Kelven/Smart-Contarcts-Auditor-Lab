@@ -1,16 +1,22 @@
-// Painel do laboratorio: acompanha a rede LOCAL (multi-node) e transmite blocos,
-// transacoes, estado do protocolo e alertas de ataque para o navegador (SSE).
-// So le a chain (nao envia transacoes) e escuta apenas em 127.0.0.1.
+// Painel do laboratorio: acompanha a rede LOCAL (multi-node) e transmite blocos, transacoes, estado do protocolo e alertas
+// de ataque para o navegador (SSE). Alem de observar, hospeda o mercado AMM (muitas pools + bots), as paginas de cada pool
+// e os ataques do laboratorio: enviam tx com as contas da mnemonica PUBLICA (#0 faucet, #9 Eve) ou com a carteira do visitante.
+// Escuta apenas em 127.0.0.1 e recusa requisicoes cujo Host/Origin nao sejam o proprio painel.
 //
 // Variaveis: RPC_URL e CHAIN_ID (do chain.env), DASH_PORT (8787),
 // BEACON_URL (Beacon API da rede multi-node: slots/epocas/validadores REAIS).
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import {
   createPublicClient, decodeFunctionData, defineChain, formatUnits, http, parseAbi, parseEventLogs,
 } from 'viem';
 import { mnemonicToAccount } from 'viem/accounts';
+import { chainClients, makeBatcher } from './lib/chain.js';
+import { allowedRequest, readBody, send as sendJson, session } from './lib/http.js';
+import { createMarket } from './lib/market.js';
+import { createBots } from './lib/bots.js';
+import { createAttacks } from './lib/attacks.js';
 
 const env = process.env;
 // RPC_URL e CHAIN_ID vem do chain.env (./lab/chain-up.sh); sem padrao de dev node.
@@ -29,7 +35,7 @@ const PORT = Number(env.DASH_PORT ?? 8787);
 const BEACON_URL = env.BEACON_URL ?? '';
 const MNEMONIC = 'test test test test test test test test test test test junk'; // PUBLICA (Foundry)
 const root = join(import.meta.dirname, '..');
-const HISTORY = 300;
+const HISTORY = 300, TX_HISTORY = 1000; // com centenas de bots um bloco tem ~100 tx
 
 // ---------------------------------------------------------------- ABIs (so o que o painel decodifica)
 const abi = parseAbi([
@@ -77,6 +83,7 @@ for (let i = 0; i < 30; i++) {
   const a = mnemonicToAccount(MNEMONIC, { addressIndex: i }).address.toLowerCase();
   labels.set(a, i >= 10 ? `Bot #${i - 9} (conta ${i})` : `Conta #${i}`);
 }
+for (let i = 100; i < 100 + 200; i++) labels.set(mnemonicToAccount(MNEMONIC, { addressIndex: i }).address.toLowerCase(), `Bot mercado #${i - 99}`); // bots do mercado (lib/bots.js)
 const creators = new Map(); // contrato -> quem criou (vistos enquanto o painel roda)
 let tokenA; let tokenB; let factory; const lends = []; const vaults = [];
 function loadBroadcast() {
@@ -110,6 +117,7 @@ const chain = defineChain({
   rpcUrls: { default: { http: [RPC_URL] } },
 });
 const pub = createPublicClient({ chain, transport: http(RPC_URL) });
+const writer = chainClients({ rpcUrl: RPC_URL, chainId: CHAIN_ID });
 const fmt = (v, d = 2) => Number(formatUnits(v, 18)).toFixed(d);
 const json = (o) => JSON.stringify(o, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
 
@@ -126,6 +134,21 @@ function alert(a) {
   push(hist.alerts, item);
   send('alert', item);
 }
+
+// ---------------------------------------------------------------- mercado, bots e ataques (lib/)
+const labBatch = makeBatcher(writer);
+const market = createMarket({ chain: writer, labBatch, emit: send, file: join(import.meta.dirname, `.market-${CHAIN_ID}.json`) });
+const bots = createBots({ chain: writer, market });
+const attacks = createAttacks({ chain: writer, labBatch, defaultMode: env.DASH_MODE === 'fixed' ? 'fixed' : 'vulnerable' });
+let labeled = 0;
+function labelMarket() { // da nome (simbolo) a tokens e pools do mercado nas tabelas do monitor
+  if (labeled === market.m.tokens.length + market.m.pairs.length) return;
+  for (const t of market.m.tokens) if (t.address) labels.set(t.address.toLowerCase(), `${t.symbol} (token)`);
+  for (const p of market.m.pairs) labels.set(p.pair.toLowerCase(), `Pool ${market.tok(p.token0)?.symbol}/${market.tok(p.token1)?.symbol}`);
+  if (market.m.router) labels.set(market.m.router.toLowerCase(), 'Router (mercado)');
+  labeled = market.m.tokens.length + market.m.pairs.length;
+}
+const codeCache = new Map(); // endereco -> e contrato? (so guarda "sim": EOA pode virar contrato por EIP-7702)
 
 // ---------------------------------------------------------------- processamento de blocos
 function decodeTx(tx) {
@@ -195,7 +218,9 @@ async function processBlock(number) {
   const logs = block.transactions.length ? await pub.getLogs({ fromBlock: number, toBlock: number }) : [];
   const txs = await Promise.all(block.transactions.map(async (tx) => {
     const r = await pub.getTransactionReceipt({ hash: tx.hash });
-    const code = tx.to ? await pub.getCode({ address: tx.to }) : undefined;
+    const toLow = tx.to?.toLowerCase();
+    const code = toLow ? (codeCache.has(toLow) ? '0x01' : await pub.getCode({ address: tx.to })) : undefined;
+    if (code && code !== '0x') codeCache.set(toLow, true);
     const d = decodeTx(tx);
     if (!tx.to && r.contractAddress) creators.set(r.contractAddress.toLowerCase(), tx.from.toLowerCase());
     const evs = parseEventLogs({ abi: events, logs: logs.filter((l) => l.transactionHash === tx.hash), strict: false })
@@ -206,7 +231,9 @@ async function processBlock(number) {
       status: r.status, gasUsed: r.gasUsed, toIsContract: !!code && code !== '0x', events: evs,
     };
   }));
+  labelMarket();
   detect(block, txs);
+  await market.ingest(Number(block.number), Number(block.timestamp), logs, txs.map((t) => ({ hash: t.hash, from: t.from }))).catch((e) => console.error('[mercado]', e.shortMessage ?? e.message));
   const view = txs.map((t) => ({
     hash: t.hash, block: t.block, status: t.status, kind: t.kind, gas: t.gasUsed, value: t.value,
     from: label(t.from) ?? t.from, to: label(t.to) ?? t.to,
@@ -216,7 +243,7 @@ async function processBlock(number) {
     gasUsed: block.gasUsed, gasLimit: block.gasLimit, miner: block.miner,
   };
   push(hist.blocks, b);
-  for (const t of view.toReversed()) push(hist.txs, t);
+  for (const t of view.toReversed()) { hist.txs.unshift(t); if (hist.txs.length > TX_HISTORY) hist.txs.pop(); }
   send('block', { block: b, txs: view });
 }
 
@@ -350,7 +377,7 @@ async function tick() {
   try {
     const head = Number(await pub.getBlockNumber());
     if (lastNum >= 0 && head < lastNum) { // chain reiniciada ou reimplantada (head recuou)
-      hist.blocks.length = 0; hist.txs.length = 0;
+      hist.blocks.length = 0; hist.txs.length = 0; market.reset(); bots.stop();
       send('reset', { head });
       lastNum = head;
     }
@@ -367,7 +394,8 @@ async function stateLoop() {
 }
 
 // ---------------------------------------------------------------- HTTP
-const html = readFileSync(join(import.meta.dirname, 'index.html'));
+const PUBLIC = join(import.meta.dirname, 'public');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 function campaign() {
   try {
     const dir = join(root, 'reports');
@@ -375,27 +403,43 @@ function campaign() {
     return f ? { file: f, ...JSON.parse(readFileSync(join(dir, f), 'utf8')) } : null;
   } catch { return null; }
 }
-createServer((req, res) => {
-  if (req.url === '/events') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write(`event: hello\ndata: ${json({ ...hist, state: lastState, mempool: lastPool, chainId: CHAIN_ID })}\n\n`);
-    clients.add(res);
-    req.on('close', () => clients.delete(res));
-  } else if (req.url === '/api/campaign') {
-    res.writeHead(200, { 'Content-Type': 'application/json' }).end(json(campaign()));
-  } else if (req.url === '/event' && req.method === 'POST') { // marcador manual (ex.: demo.sh)
-    let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 4096) req.destroy(); });
-    req.on('end', () => {
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  const p = url.pathname;
+  if (!allowedRequest(req, PORT)) return sendJson(res, 403, { error: 'origem nao permitida: este painel so atende 127.0.0.1/localhost' });
+  try {
+    if (req.method === 'GET' && p === '/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      res.write(`event: hello\ndata: ${json({ ...hist, state: lastState, mempool: lastPool, chainId: CHAIN_ID })}\n\n`);
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+      return;
+    }
+    if (req.method === 'GET' && p === '/api/labels') return sendJson(res, 200, Object.fromEntries(labels));
+    if (req.method === 'GET' && p === '/api/campaign') return sendJson(res, 200, campaign());
+    if (req.method === 'POST' && p === '/event') { // marcador manual (ex.: demo.sh)
+      const { title = 'Evento', detail = '', severity = 'info' } = await readBody(req);
+      alert({ severity: String(severity).slice(0, 10), type: 'Demo', block: lastNum, title: String(title).slice(0, 120), detail: String(detail).slice(0, 300) });
+      return res.writeHead(204).end();
+    }
+    // mercado AMM (pools, historico por pool) e bots
+    if (p.startsWith('/api/market/')) {
       try {
-        const { title = 'Evento', detail = '', severity = 'info' } = JSON.parse(body);
-        alert({ severity: String(severity).slice(0, 10), type: 'Demo', block: lastNum, title: String(title).slice(0, 120), detail: String(detail).slice(0, 300) });
-        res.writeHead(204).end();
-      } catch { res.writeHead(400).end(); }
-    });
-  } else if (req.url === '/' || req.url === '/index.html') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
-  } else res.writeHead(404).end();
+        const body = req.method === 'POST' ? await readBody(req) : {};
+        const out = await (p === '/api/market/bots' ? bots.route(req.method, body) : market.route(req.method, p, body, url.searchParams));
+        return out === null ? sendJson(res, 404, { error: 'nao encontrado' }) : sendJson(res, out?.error && !out.status ? 404 : 200, out);
+      } catch (e) { return sendJson(res, 500, { error: e.shortMessage ?? e.message }); }
+    }
+    // ataques, faucet, proxy RPC, modo e config
+    if (await attacks.handle(req, res, p, url, session(req, res))) return;
+    if (req.method === 'GET' && p === '/vendor/ethers.js') return sendJson(res, 200, readFileSync(join(import.meta.dirname, 'node_modules', 'ethers', 'dist', 'ethers.umd.min.js'), 'utf8'), TYPES['.js']);
+    // estaticos: so arquivos diretamente em public/ (sem subpastas, sem "..")
+    const name = p === '/' ? 'index.html' : p.slice(1);
+    if (req.method === 'GET' && /^[\w-]+\.(html|js|css)$/.test(name) && existsSync(join(PUBLIC, name))) {
+      return sendJson(res, 200, readFileSync(join(PUBLIC, name), 'utf8'), TYPES[name.slice(name.lastIndexOf('.'))]);
+    }
+    res.writeHead(404).end();
+  } catch (e) { if (!res.headersSent) sendJson(res, 400, { error: 'requisicao invalida' }); }
 }).listen(PORT, '127.0.0.1', () => console.log(`Painel em http://127.0.0.1:${PORT}  (chain ${RPC_URL})`));
 
 setInterval(tick, 1000);

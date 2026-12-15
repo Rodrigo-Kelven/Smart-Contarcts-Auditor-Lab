@@ -73,13 +73,13 @@ O painel executa os três passos em sequência e deterministicamente para você 
 os dois passos da Eve são transações enviadas com gasPrice maior e menor para ficar antes e depois da sua
 (é o que `lab/mev.sh` faz).
 
-## Mercado vivo (aba Swap/Pool)
+## Mercado vivo (aba Pools do painel)
 
-Na aba **🔄 Swap/Pool** da loja há um mercado AMM com vários tokens e pools, com bots configuráveis fazendo swaps com `amountOutMin = 0`: é o cenário realista em que um sanduíche é lucrativo. O card do ataque na aba **⚔️ Ataques** continua usando um mercado isolado e determinístico para a demonstração.
+Na aba **🔄 Pools** do painel (`:8787`) há um mercado AMM com vários tokens e pools, com bots configuráveis fazendo swaps com `amountOutMin = 0`: é o cenário realista em que um sanduíche é lucrativo. O card do ataque na aba **⚔️ Ataques** do painel continua usando um mercado isolado e determinístico para a demonstração.
 
 ## Como foi validado
 - `forge test` do `SandwichAttack.t.sol`: 3 testes passam.
-- e2e da loja: `sanduiche:` explora no modo vulnerável (`e2e:attack`) e é bloqueado no corrigido (`e2e:fixed`).
+- e2e do painel (`dashboard/`): `sanduiche:` explora no modo vulnerável (`e2e:attack`) e é bloqueado no corrigido (`e2e:fixed`).
 - terminal: opção 9 do `demo.sh` (vulnerável: Eve lucra; corrigido: reverte "slippage excedido").
 - navegador: card nos dois modos.
 

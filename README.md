@@ -116,7 +116,7 @@ O Dora **não** lista transações: para ver o que seu ataque fez, use o painel 
 | `script/` | Deploy dos contratos e a campanha antes/depois |
 | `lab/` | Scripts de operação (`manage.sh`, `chain-up.sh`, `menu.sh`…) e `scenarios/*.json` |
 | `wallet-lab/` | Página para atacar com o MetaMask |
-| `dashboard/` | Painel ao vivo (somente leitura) |
+| `dashboard/` | Painel: monitor ao vivo + Swap/Pool (40 pools, até 200 bots) + ataques (carteira MetaMask ou gerada) |
 | `bots/` | Bots de atividade e o searcher de MEV |
 | `shop/` | Loja didática com falhas web e provas Playwright |
 | `docs/` | Toda a documentação |

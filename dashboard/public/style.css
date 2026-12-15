@@ -1,0 +1,35 @@
+
+  :root { --bg:#0e1116; --card:#161b22; --line:#262d36; --txt:#d6dde6; --mut:#8b96a5; --ok:#3fb950; --warn:#d29922; --bad:#f85149; --acc:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace; }
+  header { display:flex; gap:16px; align-items:center; padding:10px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0; } .pill { padding:2px 8px; border-radius:10px; background:var(--card); border:1px solid var(--line); }
+  .stat b { font-size:16px; color:var(--acc); } .mut { color:var(--mut); }
+  main { display:grid; gap:12px; padding:12px; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px; min-height:120px; }
+  section h2 { font-size:12px; margin:0 0 8px; text-transform:uppercase; letter-spacing:.06em; color:var(--mut); display:flex; justify-content:space-between; }
+  .list { max-height:300px; overflow:auto; } .row { padding:3px 0; border-bottom:1px solid var(--line); display:flex; gap:8px; }
+  .row:last-child { border:0; } .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ok { color:var(--ok); } .fail { color:var(--bad); } .critica,.alta { color:var(--bad); } .media { color:var(--warn); } .info { color:var(--acc); }
+  .alert { border-left:3px solid var(--bad); padding-left:8px; margin-bottom:6px; } .alert.media { border-color:var(--warn); } .alert.info { border-color:var(--acc); }
+  .val { display:inline-block; width:78px; margin:0 6px 6px 0; padding:6px; border:1px solid var(--line); border-radius:6px; text-align:center; }
+  .val.prop { border-color:var(--acc); background:#10243a; } .val.off { opacity:.4; }
+  .tag { color:var(--warn); border:1px solid var(--warn); border-radius:4px; padding:0 5px; font-size:10px; }
+  table { border-collapse:collapse; width:100%; } td,th { padding:2px 6px; border-bottom:1px solid var(--line); text-align:right; } td:first-child,th:first-child { text-align:left; }
+  button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:2px 8px; cursor:pointer; }
+  .wide { grid-column:1/-1; }
+  .swap td { color:var(--acc); } .sand td { color:var(--bad); font-weight:bold; }
+  nav.tabs { display:flex; gap:4px; padding:8px 16px 0; border-bottom:1px solid var(--line); }
+  nav.tabs button { border-radius:6px 6px 0 0; padding:6px 14px; font-size:13px; }
+  nav.tabs button.active { background:var(--acc); color:#0e1116; font-weight:bold; }
+  #walletbar { display:flex; gap:10px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .tab { padding:12px; } .tab[hidden] { display:none; } .tab > section { margin-bottom:12px; }
+  .grid2 { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); margin-bottom:12px; } .grid2 > section { margin:0; }
+  .form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; } .form.inline { display:inline-flex; margin:0; text-transform:none; letter-spacing:0; }
+  .narrow { width:60px; } input, select { background:#0e1116; color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
+  button.ghost { background:transparent; } .click { cursor:pointer; } tr.click:hover td, tr.sel td { background:#10243a; }
+  .small { font-size:11px; } .mono { font-family:inherit; } pre.mono { max-height:140px; overflow:auto; margin:6px 0 0; white-space:pre-wrap; }
+  .stat { display:inline-block; margin:0 14px 8px 0; } .chart { max-width:100%; margin:8px 0; }
+  .err,.bad { color:var(--bad); } .toast { position:fixed; right:16px; bottom:16px; background:var(--card); border:1px solid var(--acc); padding:8px 12px; border-radius:6px; margin-top:6px; }
+  #toasts { position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:6px; } #toasts .toast { position:static; }
+  .treasury { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:8px; } .tx-swap td:nth-child(3) { color:var(--acc); } .tx-add td:nth-child(3) { color:var(--ok); } .tx-remove td:nth-child(3) { color:var(--warn); }

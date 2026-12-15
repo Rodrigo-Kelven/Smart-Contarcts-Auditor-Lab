@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Painel do laboratório blockchain</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Laboratório blockchain: painel ao vivo</h1>
+  <span id="conn" class="pill">conectando…</span>
+  <span class="stat">bloco <b id="s-head">-</b></span>
+  <span class="stat">tx <b id="s-tx">0</b></span>
+  <span class="stat">alertas <b id="s-alerts">0</b></span>
+  <span class="stat">tempo médio de bloco <b id="s-bt">-</b></span>
+  <span class="mut">só chain local · contas da mnemônica pública</span>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="monitor" class="active">📡 Monitor</button>
+  <button type="button" data-tab="pools">🔄 Pools</button>
+  <button type="button" data-tab="ataques">⚔️ Ataques</button>
+</nav>
+<div id="walletbar">
+  <span>👛</span><button type="button" id="connect-mm">Conectar MetaMask</button><button type="button" id="gen-wallet">Usar carteira gerada</button>
+  <span class="mono" id="acct">não conectada</span><span>Saldo: <span id="bal">-</span> ETH</span>
+  <label>Contratos: <select id="mode"><option value="vulnerable">🔓 vulneráveis</option><option value="fixed">🔒 corrigidos</option></select></label>
+</div>
+<div class="tab" id="tab-monitor">
+<main>
+  <section><h2>Alertas de ataque <span class="mut">heurísticas por padrão de transação</span></h2><div id="alerts" class="list"></div></section>
+  <section><h2>Blocos (mineração)</h2><div id="blocks" class="list"></div></section>
+  <section class="wide"><h2>Transações</h2><div id="txs" class="list" style="max-height:340px"></div></section>
+  <section class="wide"><h2>Mempool <span class="mut"><b id="s-mp">0</b> pendentes · <span id="mp-src">-</span> · ordenado por gorjeta</span></h2>
+    <div id="mp-pairs"></div><div id="mp" class="list" style="max-height:300px"></div></section>
+  <section><h2>Nó real</h2><div id="node"></div></section>
+  <section><h2>Validadores <span class="tag">REAL</span></h2>
+    <div id="vals" class="mut">aguardando a Beacon API…</div>
+    <div id="fin" style="margin-top:6px"></div></section>
+  <section><h2>Protocolo (MiniSwap / MiniLend / vaults)</h2><div id="proto" class="mut">aguardando dados…</div></section>
+  <section><h2>Campanha antes/depois <button id="reload">atualizar</button></h2><div id="camp" class="mut">rode ./lab/campaign.sh para gerar o relatório</div></section>
+</main>
+
+</div>
+<div class="tab" id="tab-pools" hidden></div>
+<div class="tab" id="tab-ataques" hidden>
+<section class="treasury" id="treasury-box">
+      <h3>🏦 Tesouraria da loja</h3>
+      <p><small>Onde o ETH dos pedidos fica guardado. <code>withdrawAll()</code> deveria ser só do dono.</small></p>
+      <table><tr><th>Contrato</th><th>Dono</th><th>Saldo (ETH)</th></tr><tr id="row-vulnerable"></tr><tr id="row-fixed"></tr></table>
+      <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
+      <pre id="log" class="mono"></pre>
+    </section>
+    <section class="treasury reentrancy" id="reentrancy-box">
+      <h3>🏦 Cofre com reentrância</h3>
+      <p><small>O cofre manda o ETH antes de zerar o saldo interno (<code>withdraw()</code>). Um
+      contrato atacante usa o <code>receive()</code> para chamar <code>withdraw()</code> de novo
+      antes do saldo ser zerado, sacando várias vezes na mesma transação — o bug clássico do
+      The DAO (2016).</small></p>
+      <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-reentrancy-vault"></tr><tr id="row-reentrancy-attacker"></tr></table>
+      <button type="button" id="reentrancy-attack" class="bad">Atacar com contrato reentrante</button>
+      <pre id="reentrancy-log" class="mono"></pre>
+    </section>
+    <div id="lab-attacks"></div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<script src="/vendor/ethers.js"></script>
+<script src="/monitor.js"></script>
+<script src="/wallet.js"></script>
+<script src="/pools.js"></script>
+<script src="/attacks.js"></script>
+<script>
+document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.tab').forEach((t) => t.hidden = t.id !== 'tab-' + b.dataset.tab);
+});
+</script>
+</body>
+</html>

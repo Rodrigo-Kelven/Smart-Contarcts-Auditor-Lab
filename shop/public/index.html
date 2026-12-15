@@ -14,13 +14,9 @@
   <label class="mode-pick">Contratos:
     <select id="mode" aria-label="modo dos contratos"><option value="vulnerable">🔓 vulneráveis</option><option value="fixed">🔒 corrigidos</option></select>
   </label>
+  <a id="dash-link" href="#" hidden>⚔️ Ataques e Swap/Pool → dashboard</a>
   <button type="button" class="ghost" id="theme" aria-label="Alternar tema">🌓</button>
 </header>
-<nav class="tabs" id="tabs" aria-label="Seções">
-  <button type="button" class="chip" data-tab="delivery">🛵 Delivery</button>
-  <button type="button" class="chip" data-tab="swap">🔄 Swap/Pool</button>
-  <button type="button" class="chip" data-tab="ataques">⚔️ Ataques</button>
-</nav>
 <div class="wallet-bar">
   <section class="wallet" id="wallet">
     <h3>👛 Carteira</h3>
@@ -31,7 +27,7 @@
   </section>
 </div>
 
-<div class="layout tab" id="tab-delivery" data-tab="delivery">
+<div class="layout" id="tab-delivery">
   <main>
     <section class="hero">
       <h1>Peça o que der fome 🍽️</h1>
@@ -75,33 +71,6 @@
     </section>
   </aside>
 </div>
-<div class="layout tab" id="tab-swap" data-tab="swap" hidden>
-  <main id="swap-root"><section class="hero"><h1>Swap e Pool 🔄</h1><p>Mercado AMM (MiniSwap) com vários tokens e pools. Conecte a carteira para trocar e prover liquidez.</p></section></main>
-</div>
-<div class="layout tab" id="tab-ataques" data-tab="ataques" hidden>
-  <main>
-    <section class="hero"><h1>Laboratório de ataques ⚔️</h1><p>Cada ataque pode ser reproduzido aqui, nos contratos vulneráveis ou corrigidos (seletor no topo).</p></section>
-    <section class="treasury" id="treasury-box">
-      <h3>🏦 Tesouraria da loja</h3>
-      <p><small>Onde o ETH dos pedidos fica guardado. <code>withdrawAll()</code> deveria ser só do dono.</small></p>
-      <table><tr><th>Contrato</th><th>Dono</th><th>Saldo (ETH)</th></tr><tr id="row-vulnerable"></tr><tr id="row-fixed"></tr></table>
-      <button id="attack" class="bad">Atacar withdrawAll() com a minha carteira</button>
-      <pre id="log" class="mono"></pre>
-    </section>
-    <section class="treasury reentrancy" id="reentrancy-box">
-      <h3>🏦 Cofre com reentrância</h3>
-      <p><small>O cofre manda o ETH antes de zerar o saldo interno (<code>withdraw()</code>). Um
-      contrato atacante usa o <code>receive()</code> para chamar <code>withdraw()</code> de novo
-      antes do saldo ser zerado, sacando várias vezes na mesma transação — o bug clássico do
-      The DAO (2016).</small></p>
-      <table><tr><th>Quem</th><th>Endereço</th><th>Saldo (ETH)</th></tr><tr id="row-reentrancy-vault"></tr><tr id="row-reentrancy-attacker"></tr></table>
-      <button type="button" id="reentrancy-attack" class="bad">Atacar com contrato reentrante</button>
-      <pre id="reentrancy-log" class="mono"></pre>
-    </section>
-    <div id="lab-attacks"></div>
-  </main>
-</div>
 <div id="toasts" aria-live="polite"></div>
 <script src="/vendor/ethers.js"></script>
 <script src="/app.js"></script>
-<script src="/swap.js"></script>

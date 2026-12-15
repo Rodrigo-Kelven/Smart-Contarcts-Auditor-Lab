@@ -66,7 +66,7 @@ local.
 | Rede local (terminal) | [`lab/exploit-manual.sh`](../../lab/exploit-manual.sh) | 100 |
 | Wallet Lab (MetaMask) | [`wallet-lab/index.html`](../../wallet-lab/index.html), [`wallet-lab/server.js`](../../wallet-lab/server.js) (botão **Atacar `withdrawAll()`**) | - |
 | Loja | painel "Tesouraria" em [`shop/public/index.html`](../../shop/public/index.html) e [`shop/public/app.js`](../../shop/public/app.js); rota `/api/treasury` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`tesouraria: withdrawAll()...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`tesouraria: withdrawAll()...`) | - |
 | Documento | [`01-controle-de-acesso.md`](01-controle-de-acesso.md) | - |
 
 ### Ataque 2: `tx.origin` / phishing
@@ -96,7 +96,7 @@ local.
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 1: reentrância) | - |
 | Wallet Lab (MetaMask) | **não implementado**: o Wallet Lab só tem o ataque 1. O equivalente é o painel da loja | - |
 | Loja (painel "Cofre com reentrância") | [`shop/public/index.html`](../../shop/public/index.html), [`shop/public/app.js`](../../shop/public/app.js); rotas `/api/reentrancy/*`, [`shop/app/shop.js`](../../shop/app/shop.js); [`shop/app/chain.js`](../../shop/app/chain.js) (`vaults`, `ATTACK_SELECTOR`) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`reentrancy: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`reentrancy: ...`) | - |
 | Documento | [`03-reentrancia.md`](03-reentrancia.md) | - |
 
 ### Ataque 4: Overflow em `unchecked`
@@ -110,7 +110,7 @@ local.
 | Cenário | [`lab/scenarios/overflow_unchecked.json`](../../lab/scenarios/overflow_unchecked.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 5: overflow) | - |
 | Loja (card "Overflow em unchecked") | [`shop/public/app.js`](../../shop/public/app.js) (tabela `ATTACKS`), [`shop/app/chain.js`](../../shop/app/chain.js) (`deployed`, `lab`) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`overflow: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`overflow: ...`) | - |
 | Documento | [`04-overflow-unchecked.md`](04-overflow-unchecked.md) | - |
 
 ### Ataque 5: Proxy não inicializado
@@ -124,7 +124,7 @@ local.
 | Cenário | [`lab/scenarios/proxy_nao_inicializado.json`](../../lab/scenarios/proxy_nao_inicializado.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 6: proxy) | - |
 | Loja (card "Proxy não inicializado") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.proxy`); rotas `/api/lab/artifact/*` e `/api/lab/proxy/attack` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`proxy: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`proxy: ...`) | - |
 | Documento | [`05-proxy-nao-inicializado.md`](05-proxy-nao-inicializado.md) | - |
 
 ### Ataque 6: Replay de assinatura
@@ -138,7 +138,7 @@ local.
 | Cenário | [`lab/scenarios/replay_assinatura.json`](../../lab/scenarios/replay_assinatura.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 7: replay) | - |
 | Loja (card "Replay de assinatura") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.replay`); rotas `/api/lab/replay/*` em [`shop/app/shop.js`](../../shop/app/shop.js); `signer` (conta #6) em [`shop/app/chain.js`](../../shop/app/chain.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`replay: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`replay: ...`) | - |
 | Documento | [`06-replay-de-assinatura.md`](06-replay-de-assinatura.md) | - |
 
 ### Ataque 7: Inflação do primeiro depositor
@@ -152,7 +152,7 @@ local.
 | Cenário | [`lab/scenarios/inflacao_vault.json`](../../lab/scenarios/inflacao_vault.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 8: inflação) | - |
 | Loja (card "Inflação do primeiro depositor") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.vault`); rotas `/api/lab/vault/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`inflacao: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`inflacao: ...`) | - |
 | Documento | [`07-inflacao-primeiro-depositor.md`](07-inflacao-primeiro-depositor.md) | - |
 
 ### Ataque 8: Sanduíche / slippage
@@ -166,7 +166,7 @@ local.
 | Cenário | [`lab/scenarios/sanduiche.json`](../../lab/scenarios/sanduiche.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 9: sanduíche) e [`lab/mev.sh`](../../lab/mev.sh) (mempool real) | - |
 | Loja (card "Sanduíche") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.sandwich`); rotas `/api/lab/sandwich/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`sanduiche: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`sanduiche: ...`) | - |
 | Documento | [`08-sanduiche-slippage.md`](08-sanduiche-slippage.md) | - |
 
 ### Ataque 9: Oráculo spot + flash loan
@@ -179,7 +179,7 @@ local.
 | Teste Foundry | [`test/exploits/FlashLoanOracleManipulation.t.sol`](../../test/exploits/FlashLoanOracleManipulation.t.sol) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 4: flash loan) | - |
 | Loja (card "Oráculo spot + flash loan") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.flash`); rota `/api/lab/flash/new` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`flash: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`flash: ...`) | - |
 | Documento | [`09-oraculo-flash-loan.md`](09-oraculo-flash-loan.md) | - |
 
 ### Ataque 10: Liquidação abusiva
@@ -192,7 +192,7 @@ local.
 | Cenário | [`lab/scenarios/liquidacao_abusiva.json`](../../lab/scenarios/liquidacao_abusiva.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 10: liquidação) | - |
 | Loja (card "Liquidação abusiva") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.liq`); rotas `/api/lab/liq/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`liquidacao: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`liquidacao: ...`) | - |
 | Documento | [`10-liquidacao-abusiva.md`](10-liquidacao-abusiva.md) | - |
 
 ### Ataque 11: Governança por flash loan
@@ -206,7 +206,7 @@ local.
 | Cenário | [`lab/scenarios/governanca_flashloan.json`](../../lab/scenarios/governanca_flashloan.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 11: governança) | - |
 | Loja (card "Governança por flash loan") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.gov`); rota `/api/lab/gov/new` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`governanca: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`governanca: ...`) | - |
 | Documento | [`11-governanca-flash-loan.md`](11-governanca-flash-loan.md) | - |
 
 ### Ataque 12: Reentrância somente-leitura
@@ -220,7 +220,7 @@ local.
 | Cenário | [`lab/scenarios/reentrancia_readonly.json`](../../lab/scenarios/reentrancia_readonly.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 12: somente-leitura) | - |
 | Loja (card "Reentrância somente-leitura") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.ro`); rota `/api/lab/ro/new` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
-| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`readonly: ...`) | - |
+| Teste e2e do painel | [`dashboard/e2e/attacks.spec.js`](../../dashboard/e2e/attacks.spec.js) (`readonly: ...`) | - |
 | Documento | [`12-reentrancia-readonly.md`](12-reentrancia-readonly.md) | - |
 
 ### O que cada cenário declara

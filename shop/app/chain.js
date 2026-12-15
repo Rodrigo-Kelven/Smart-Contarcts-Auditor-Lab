@@ -44,26 +44,11 @@ export function treasuries(chainId) {
   return out;
 }
 
-// Cofres de reentrancia do Deploy.s.sol: ja existem fixos (diferente da carteira-vitima do
-// ataque de phishing, que cada visitante implanta do zero).
-export function vaults(chainId) {
-  const out = pair(deployed(chainId), 'ReentrancyVault', 'ReentrancyVaultFixed');
-  if (!out.vulnerable || !out.fixed) throw new Error(`nao achei os cofres de reentrancia no deploy (CHAIN_ID=${chainId})`);
-  return out;
-}
-
-// Alvos fixos dos ataques 4 a 12 (so os que o Deploy.s.sol cria). Podem faltar se a chain foi
-// implantada antes deles: a loja nao cai, o painel avisa para reimplantar.
-export function lab(chainId) {
-  const txs = deployed(chainId);
-  return { unchecked: pair(txs, 'UncheckedBatchToken', 'UncheckedBatchTokenFixed') };
-}
-
 export function chainClients() {
   const { rpcUrl, chainId } = chainEnv();
   const chain = defineChain({ id: chainId, name: 'lab', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } });
   const funder = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 0 }), chain, transport: http(rpcUrl) }); // conta #0 (faucet)
   const attacker = createWalletClient({ account: mnemonicToAccount(MNEMONIC, { addressIndex: 9 }), chain, transport: http(rpcUrl) }); // conta #9: "atacante" da demo de phishing
   const signer = mnemonicToAccount(MNEMONIC, { addressIndex: 6 }); // conta #6: assina as autorizacoes de saque do ataque 6 (so assina, nao envia tx)
-  return { rpcUrl, chain, chainId, signer, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), vaults: vaults(chainId), lab: lab(chainId), parseEther };
+  return { rpcUrl, chain, chainId, signer, pub: createPublicClient({ chain, transport: http(rpcUrl) }), funder, attacker, treasuries: treasuries(chainId), parseEther };
 }

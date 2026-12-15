@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const phases = {
-  normal: [['vulnerable', ['e2e/purchase.spec.js', 'e2e/market.spec.js']], ['fixed', ['e2e/purchase.spec.js', 'e2e/market.spec.js']]],
+  normal: [['vulnerable', ['e2e/purchase.spec.js']], ['fixed', ['e2e/purchase.spec.js']]],
   attack: [['vulnerable', ['e2e/proofs.spec.js']]],
   fixed: [['fixed', ['e2e/proofs.spec.js', 'e2e/purchase.spec.js']]],
 };

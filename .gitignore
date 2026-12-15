@@ -64,3 +64,8 @@ Thumbs.db
 shop/reports/*.json
 shop/test-results/
 shop/playwright-report/
+
+# mercado do dashboard (enderecos das pools; recriado se a chain mudar)
+dashboard/.market-*.json
+dashboard/test-results/
+dashboard/playwright-report/
