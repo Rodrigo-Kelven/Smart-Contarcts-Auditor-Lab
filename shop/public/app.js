@@ -340,7 +340,8 @@ const ATTACKS = {
     steps: [{ label: 'Implantar o proxy com 1 ETH (eu sou o dev)', async run(log) {
       const V = cfg.mode === 'vulnerable', one = ethers.parseEther('1');
       const deploy = async (file, name, args = [], value) => {
-        const a = await (await fetch(`/api/lab/artifact/${file}/${name}`)).json();
+        const res = await fetch(`/api/lab/artifact/${file}/${name}`), a = await res.json().catch(() => ({}));
+        if (!a.abi) throw new Error(`artefato ${file}/${name} indisponível (HTTP ${res.status}). Reinicie a loja: a rota /api/lab/artifact é nova e o servidor em execução é anterior a ela.`);
         const tx = await new ethers.ContractFactory(a.abi, a.bytecode).getDeployTransaction(...args);
         const hash = await wallet.send({ data: tx.data, value: value ? '0x' + value.toString(16) : undefined, gas: '0x4c4b40' });
         return (await waitReceipt(hash, log)).contractAddress;
