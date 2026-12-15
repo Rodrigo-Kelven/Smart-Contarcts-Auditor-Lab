@@ -297,6 +297,12 @@ async function simulateAndSend(to, data, log, gas = '0x30d40') {
   const hash = await wallet.send({ to, data, gas });
   log(`Tx enviada: ${hash}`); return waitReceipt(hash, log);
 }
+// POST nas rotas /api/lab/*: o 404 generico do servidor significa "servidor anterior a esta rota" (rotas ficam na memoria; o front e relido a cada requisicao)
+async function labApi(path, body) {
+  const { ok, data } = await api(path, body);
+  if (!ok && data.error === 'nao encontrado') throw new Error(`a rota ${path} não existe neste servidor: reinicie a loja (ela foi iniciada antes desta rota ser adicionada).`);
+  return data;
+}
 const lab = {}; // estado por ataque (so memoria da aba)
 const BATCH_ABI = ['function batchTransfer(address[] receivers, uint256 value)', 'function balanceOf(address) view returns (uint256)'];
 const HALF = 2n ** 255n;
@@ -365,7 +371,7 @@ const ATTACKS = {
     } }, { label: 'Atacante (conta #9): initialize(eu) + sweep(eu)', async run(log) {
       if (lab.proxy?.mode !== cfg.mode) throw new Error('implante o proxy antes (e no modo atual)');
       log('A conta #9 chama initialize(atacante) no proxy: se passar, ela vira o dono. Depois chama sweep() para levar o ETH.');
-      const { data } = await api('/api/lab/proxy/attack', { proxy: lab.proxy.addr });
+      const data = await labApi('/api/lab/proxy/attack', { proxy: lab.proxy.addr });
       for (const step of ['initialize', 'sweep']) log(`${step}(): ${data[step].ok ? 'PASSOU' : 'REVERTEU'}${data[step].reason ? ` (simulação: ${data[step].reason})` : ''}`, data[step].ok ? 'err' : 'ok');
       log(data.sweep.ok ? 'Explorado: o atacante virou dono do proxy e levou o ETH.' : 'Bloqueado: initialize() não roda de novo e sweep() exige o dono.', data.sweep.ok ? 'err' : 'ok');
     } }],
@@ -394,9 +400,9 @@ const ATTACKS = {
     },
     steps: [{ label: 'Criar cofre (5 ETH) e pedir 1 autorização assinada de 0,5 ETH', async run(log) {
       log('O servidor cria um cofre novo (5 ETH) e a conta #6 (signer) assina UMA autorização: "pagar 0,5 ETH a mim".');
-      const { data: v } = await api('/api/lab/replay/new', {});
+      const v = await labApi('/api/lab/replay/new', {});
       if (!v.vault) throw new Error(v.error ?? 'não foi possível criar o cofre (reinicie a loja?)');
-      const { data: a } = await api('/api/lab/replay/sign', { vault: v.vault, to: wallet.address });
+      const a = await labApi('/api/lab/replay/sign', { vault: v.vault, to: wallet.address });
       if (!a.sig) throw new Error(a.error ?? 'sem assinatura');
       lab.replay = { vault: v.vault, mode: cfg.mode, sig: a.sig, amountWei: a.amountWei, used: 0, tries: 0 };
       log(`Cofre ${v.vault}. Assinatura: ${a.sig.slice(0, 22)}…`, 'ok');
