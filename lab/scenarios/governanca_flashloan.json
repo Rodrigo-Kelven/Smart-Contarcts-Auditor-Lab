@@ -6,5 +6,5 @@
   "fix": "forge test --match-path test/exploits/NewScenarios.t.sol --match-test test_FlashLoanGovernanceFailsAgainstSnapshot -vv",
   "verify": "forge test --match-path test/exploits/NewScenarios.t.sol --match-contract GovernanceFlashLoanTest",
   "doc": "docs/COMO-OS-ATAQUES-FUNCIONAM.md",
-  "live": ""
+  "live": "./lab/demo.sh (opcao 11)"
 }

@@ -231,6 +231,23 @@ test('governanca: flash loan de tokens vota e leva o tesouro, so no modo vulnera
   await s.dispose();
 });
 
+test('readonly: price() distorcida no callback do saque liquida posicao saudavel, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const r = await (await s.post('/api/lab/ro/new', { data: {} })).json(); // pool + consumidor novos por execucao
+  const roAbi = parseAbi(['function deposit() payable', 'function registerDebt(uint256)', 'function attack(address) payable', 'function liquidated(address) view returns (bool)']);
+  const tx = async (to, fn, args = [], value) => t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to, data: encodeFunctionData({ abi: roAbi, functionName: fn, args }), value, gas: 2_000_000n }) });
+  await tx(r.pool, 'deposit', [], t.parseEther('1'));        // vitima: 1 ETH de colateral
+  await tx(r.lender, 'registerDebt', [t.parseEther('0.8')]); // divida de 0,8: saudavel
+  const atk = await t.deployContract(t.wallet, 'ReadOnlyReentrancyAttacker', 'ReadOnlyReentrancyAttacker', [r.pool, r.lender]);
+  const rc = await tx(atk, 'attack', [t.payer], t.parseEther('1'));
+  expect(rc.status === 'success', 'attack() nao reverteu').toBe(VULN);
+  const liq = await t.pub.readContract({ address: r.lender, abi: roAbi, functionName: 'liquidated', args: [t.payer] });
+  expect(liq, 'posicao saudavel liquidada').toBe(VULN);
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

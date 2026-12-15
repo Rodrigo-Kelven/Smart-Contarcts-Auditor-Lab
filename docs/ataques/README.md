@@ -16,7 +16,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 9 | [Oráculo spot + flash loan](09-oraculo-flash-loan.md) | documentado |
 | 10 | [Liquidação abusiva](10-liquidacao-abusiva.md) | documentado |
 | 11 | [Governança por flash loan](11-governanca-flash-loan.md) | documentado |
-| 12 | Reentrância somente-leitura | pendente |
+| 12 | [Reentrância somente-leitura](12-reentrancia-readonly.md) | documentado |
 
 ---
 
@@ -209,6 +209,20 @@ local.
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`governanca: ...`) | - |
 | Documento | [`11-governanca-flash-loan.md`](11-governanca-flash-loan.md) | - |
 
+### Ataque 12: Reentrância somente-leitura
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/ReadOnlyReentrancyPool.sol`](../../src/vulnerable/ReadOnlyReentrancyPool.sol) | - |
+| Contrato corrigido | [`src/fixed/ReadOnlyReentrancyPoolFixed.sol`](../../src/fixed/ReadOnlyReentrancyPoolFixed.sol) | - |
+| Contrato atacante | [`src/exploits/ReadOnlyReentrancyAttacker.sol`](../../src/exploits/ReadOnlyReentrancyAttacker.sol) | - |
+| Teste Foundry | [`test/exploits/NewScenarios.t.sol`](../../test/exploits/NewScenarios.t.sol) (`ReadOnlyReentrancyTest`) | - |
+| Cenário | [`lab/scenarios/reentrancia_readonly.json`](../../lab/scenarios/reentrancia_readonly.json) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 12: somente-leitura) | - |
+| Loja (card "Reentrância somente-leitura") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.ro`); rota `/api/lab/ro/new` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`readonly: ...`) | - |
+| Documento | [`12-reentrancia-readonly.md`](12-reentrancia-readonly.md) | - |
+
 ### O que cada cenário declara
 
 `lab/scenarios/controle_acesso.json`:
@@ -245,6 +259,6 @@ local.
 |---|---|---|
 | Foundry (um ataque) | `forge test --match-path test/exploits/<arquivo>.t.sol -vvvv` | não |
 | Cenário pelo menu | `./lab/menu.sh` (ou `./lab/menu.sh --run <id> full`) | não (o `live` precisa) |
-| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 a 8 são as opções 5 a 9; o 10 e o 11 são as opções 10 e 11; o 9 é a opção 4) | sim |
+| Terminal na rede | `./lab/exploit-manual.sh` (ataque 1) · `./lab/demo.sh` (menu das demos; os ataques 4 a 8 são as opções 5 a 9; o 10, o 11 e o 12 são as opções 10, 11 e 12; o 9 é a opção 4) | sim |
 | Wallet Lab | `./lab/wallet-lab.sh` → `http://127.0.0.1:8788` (ataque 1) | sim |
 | Loja, e2e | em `shop/`: `npm run e2e:attack` / `npm run e2e:fixed` | sim (pagamento e painéis on-chain) |

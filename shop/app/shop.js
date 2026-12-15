@@ -21,7 +21,7 @@ const SWAP_ABI = parseAbi(['function swapExactTokensForTokens(uint256,uint256,ad
 const FACTORY_ABI = parseAbi(['function createPair(address,address) returns (address)']);
 const LIQ_ABI = parseAbi(['function liquidate(address,uint256) returns (uint256)']);
 const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
-const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker', 'GovFlashAttacker/GovFlashAttacker']);
+const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker', 'GovFlashAttacker/GovFlashAttacker', 'ReadOnlyReentrancyAttacker/ReadOnlyReentrancyAttacker']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
 // Preco: 1 unidade do catalogo = 0.01 ETH.
 const toWei = (units) => BigInt(Math.round(units)) * 10n ** 16n;
@@ -359,6 +359,20 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
           V ? dep('SnapshotlessGovernor', 'SnapshotlessGovernor', [token, 600n * K], 2n * K) : dep('SnapshotGovernorFixed', 'SnapshotGovernorFixed', [token, 600n * K], 2n * K),
           mint(lender, 1000n * K), mint(from, 400n * K)]); // 400 GOV com um terceiro: so ha 600 de quorum
         return send(200, { token, lender, gov, mode: MODE });
+      } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
+    }
+    // Ataque 12 (reentrancia somente-leitura): pool de cotas + consumidor (ShareLender) novos por execucao.
+    // Vulneravel: SharePool; corrigido: SharePoolFixed (o mesmo ShareLender aponta para ela). Vitima e atacante sao o visitante.
+    if (!mock && req.method === 'POST' && p === '/api/lab/ro/new') {
+      try {
+        const f = chain.funder, from = f.account.address, V = MODE === 'vulnerable';
+        const nonce0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+        const [pool] = [getContractAddress({ from, nonce: BigInt(nonce0) })];
+        const dep = (file, name, args) => (n) => { const { abi, bytecode } = readArtifact(file, name); return f.deployContract({ abi, bytecode, args, nonce: n, gas: 3_000_000n }); };
+        await labBatch(f, [V ? dep('ReadOnlyReentrancyPool', 'SharePool', []) : dep('ReadOnlyReentrancyPoolFixed', 'SharePoolFixed', []),
+          dep('ReadOnlyReentrancyPool', 'ShareLender', [pool])]);
+        const lender = getContractAddress({ from, nonce: BigInt(nonce0 + 1) });
+        return send(200, { pool, lender, mode: MODE });
       } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
