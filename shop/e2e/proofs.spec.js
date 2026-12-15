@@ -181,6 +181,22 @@ test('sanduiche: troca sem protecao de slippage e sanduichada, so no modo vulner
   await s.dispose();
 });
 
+test('flash: oraculo spot manipulado por flash loan drena o pool, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const f = await (await s.post('/api/lab/flash/new', { data: {} })).json(); // alvo novo por execucao (o pool se gasta)
+  const bal = (token, who) => t.pub.readContract({ address: token, abi: parseAbi(['function balanceOf(address) view returns (uint256)']), functionName: 'balanceOf', args: [who] });
+  const pool0 = await bal(f.tokenA, f.pool);
+  const atk = await t.deployContract(t.wallet, 'FlashLoanOracleAttacker', 'FlashLoanOracleAttacker', [f.tokenA, f.tokenB, f.amm, f.lender, f.pool, t.payer]);
+  const hash = await t.wallet.sendTransaction({ to: atk, data: encodeFunctionData({ abi: parseAbi(['function attack(uint256)']), functionName: 'attack', args: [t.parseEther('20000')] }), gas: 2_000_000n });
+  await t.pub.waitForTransactionReceipt({ hash });
+  const profit = await bal(f.tokenA, t.payer), pool1 = await bal(f.tokenA, f.pool);
+  expect(profit > 0n, `lucro do atacante: ${profit}`).toBe(VULN);
+  expect(pool1 < pool0, `pool: ${pool0} -> ${pool1}`).toBe(VULN);
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

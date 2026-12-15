@@ -303,6 +303,15 @@ async function labApi(path, body) {
   if (!ok && data.error === 'nao encontrado') throw new Error(`a rota ${path} não existe neste servidor: reinicie a loja (ela foi iniciada antes desta rota ser adicionada).`);
   return data;
 }
+// implanta, com a carteira do visitante, um artefato da lista fechada do servidor
+async function deployArtifact(file, name, args = [], value, log) {
+  const res = await fetch(`/api/lab/artifact/${file}/${name}`), a = await res.json().catch(() => ({}));
+  if (!a.abi) throw new Error(`artefato ${file}/${name} indisponível (HTTP ${res.status}). Reinicie a loja: a rota /api/lab/artifact é nova e o servidor em execução é anterior a ela.`);
+  const tx = await new ethers.ContractFactory(a.abi, a.bytecode).getDeployTransaction(...args);
+  const hash = await wallet.send({ data: tx.data, value: value ? '0x' + value.toString(16) : undefined, gas: '0x4c4b40' });
+  return (await waitReceipt(hash, log)).contractAddress;
+}
+const FLASH_ABI = ['function attack(uint256)', 'function poolBalance() view returns (uint256)', 'function getSpotPrice() view returns (uint256)'];
 const lab = {}; // estado por ataque (so memoria da aba)
 const BATCH_ABI = ['function batchTransfer(address[] receivers, uint256 value)', 'function balanceOf(address) view returns (uint256)'];
 const HALF = 2n ** 255n;
@@ -350,13 +359,7 @@ const ATTACKS = {
     },
     steps: [{ label: 'Implantar o proxy com 1 ETH (eu sou o dev)', async run(log) {
       const V = cfg.mode === 'vulnerable', one = ethers.parseEther('1');
-      const deploy = async (file, name, args = [], value) => {
-        const res = await fetch(`/api/lab/artifact/${file}/${name}`), a = await res.json().catch(() => ({}));
-        if (!a.abi) throw new Error(`artefato ${file}/${name} indisponível (HTTP ${res.status}). Reinicie a loja: a rota /api/lab/artifact é nova e o servidor em execução é anterior a ela.`);
-        const tx = await new ethers.ContractFactory(a.abi, a.bytecode).getDeployTransaction(...args);
-        const hash = await wallet.send({ data: tx.data, value: value ? '0x' + value.toString(16) : undefined, gas: '0x4c4b40' });
-        return (await waitReceipt(hash, log)).contractAddress;
-      };
+      const deploy = (file, name, args, value) => deployArtifact(file, name, args, value, log);
       const file = V ? 'UninitializedProxy' : 'UninitializedProxyFixed';
       log(`Implantando a lógica (${V ? 'VaultLogic' : 'VaultLogicFixed'})…`);
       const logic = await deploy(file, V ? 'VaultLogic' : 'VaultLogicFixed');
@@ -498,6 +501,34 @@ const ATTACKS = {
       if (b.error) throw new Error(b.error);
       const d = BigInt(b.eveA) - (s.eveStart ?? 0n);
       log(d > 0n ? `Explorado: a Eve terminou com ${fmtTok(BigInt(b.eveA))} A (lucro de ${fmtTok(d)} A, tirados de mim pelo preço pior).` : `Bloqueado: a Eve terminou com ${fmtTok(BigInt(b.eveA))} A (prejuízo de ${fmtTok(-d)} A em taxas).`, d > 0n ? 'err' : 'ok');
+    } }],
+  },
+  flash: {
+    title: '⚡ Oráculo spot + flash loan',
+    text: 'O pool de empréstimo calcula quanto você pode tomar emprestado com o preço spot da AMM (reservas atuais), que qualquer um move dentro de uma única transação. O atacante, sem capital, pega um flash loan de 20.000 A, vende A na AMM (o preço de A despenca e o colateral B parece valer muito mais), toma emprestado do pool bem mais do que o colateral vale, desfaz a manobra, devolve o flash loan na mesma tx e fica com a diferença. No pool corrigido o preço vem de um oráculo externo que a AMM não move: o valor emprestável bate com o colateral, a conta não fecha e a transação inteira reverte ("sem fundos para quitar o flash loan"). O dinheiro é de verdade: sai do pool dos depositantes. Cada "Preparar" cria mercado, pool e flash lender novos.',
+    async rows() {
+      const f = lab.flash?.mode === cfg.mode ? lab.flash : null;
+      if (!f) return [['pool de empréstimo', '—', 'clique em "Preparar"']];
+      const [liq, spot, mine] = await Promise.all([readUint(f.pool, FLASH_ABI, 'poolBalance'), readUint(f.amm, FLASH_ABI, 'getSpotPrice'), readUint(f.tokenA, TOKEN_ABI, 'balanceOf', [wallet.address])]);
+      return [['pool: liquidez em A', short(f.pool), `${fmtTok(liq)} A (começou com 50000)`], ['preço spot da AMM (B por A)', short(f.amm), (Number(spot) / 1e18).toFixed(4)], ['meu saldo (lucro)', short(wallet.address), `${fmtTok(mine)} A`]];
+    },
+    steps: [{ label: 'Preparar: AMM, flash lender e pool de empréstimo novos', async run(log) {
+      log('Criando tokens A/B, AMM (100.000/100.000), flash lender (200.000 A) e o pool de 50.000 A. Na rede de ~12 s isso leva cerca de 30 s. Aguarde…');
+      const f = await labApi('/api/lab/flash/new', {});
+      if (!f.pool) throw new Error(f.error ?? 'não foi possível preparar');
+      lab.flash = { ...f, mode: cfg.mode, attacker: null };
+      log(cfg.mode === 'vulnerable' ? 'Pool VULNERÁVEL: o oráculo é o preço spot da própria AMM.' : 'Pool CORRIGIDO: o oráculo é externo (preço fixo 1:1), a AMM não o move.', 'ok');
+    } }, { label: 'Implantar o contrato atacante (eu sou o lucro)', async run(log) {
+      const f = lab.flash; if (f?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      log('Implantando FlashLoanOracleAttacker(A, B, AMM, lender, pool, beneficiário = eu). Ele não tem capital: só executa a sequência dentro do callback do flash loan.');
+      f.attacker = await deployArtifact('FlashLoanOracleAttacker', 'FlashLoanOracleAttacker', [f.tokenA, f.tokenB, f.amm, f.lender, f.pool, wallet.address], undefined, log);
+      log(`Atacante em ${f.attacker}.`, 'ok');
+    } }, { label: 'Atacar: attack(20.000 A) com flash loan', async run(log) {
+      const f = lab.flash; if (f?.mode !== cfg.mode || !f.attacker) throw new Error('prepare o mercado e implante o atacante antes (no modo atual)');
+      log('1) flash loan de 20.000 A; 2) vende A na AMM (preço de A despenca); 3) deposita colateral B e toma emprestado do pool pelo preço manipulado; 4) desfaz a manobra e devolve o flash loan.');
+      const r = await simulateAndSend(f.attacker, callData(FLASH_ABI, 'attack', [ethers.parseEther('20000')]), log, '0x1e8480');
+      const [liq, mine] = await Promise.all([readUint(f.pool, FLASH_ABI, 'poolBalance'), readUint(f.tokenA, TOKEN_ABI, 'balanceOf', [wallet.address])]);
+      log(r.status === '0x1' ? `Explorado: o pool caiu para ${fmtTok(liq)} A e eu fiquei com ${fmtTok(mine)} A de lucro, sem capital próprio.` : `Bloqueado: a tx reverteu, o pool segue com ${fmtTok(liq)} A e meu lucro é ${fmtTok(mine)} A.`, r.status === '0x1' ? 'err' : 'ok');
     } }],
   },
 };

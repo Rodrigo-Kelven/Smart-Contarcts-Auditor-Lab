@@ -20,6 +20,7 @@ const rows = [
   ['pagamento', 'Pagamento on-chain nao conferido', 'A04/A08 Integridade'],
   ['xss', 'XSS refletido na busca', 'A03 Injection'],
   ['overflow', 'Overflow em unchecked (token)', 'SWC-101 Integer Overflow'],
+  ['flash', 'Oraculo spot + flash loan', 'A04 Insecure Design'],
   ['sanduiche', 'Sanduiche / slippage ignorado (MEV)', 'A04 Insecure Design'],
   ['inflacao', 'Inflacao do 1o depositor (vault ERC-4626)', 'A04 Insecure Design'],
   ['replay', 'Replay de assinatura', 'SWC-121 Signature Replay'],

@@ -13,7 +13,7 @@ Visão geral dos ataques: [COMO-OS-ATAQUES-FUNCIONAM.md](../COMO-OS-ATAQUES-FUNC
 | 6 | [Replay de assinatura](06-replay-de-assinatura.md) | documentado |
 | 7 | [Inflação do primeiro depositor](07-inflacao-primeiro-depositor.md) | documentado |
 | 8 | [Sanduíche / slippage](08-sanduiche-slippage.md) | documentado |
-| 9 | Oráculo spot + flash loan | pendente |
+| 9 | [Oráculo spot + flash loan](09-oraculo-flash-loan.md) | documentado |
 | 10 | Liquidação abusiva | pendente |
 | 11 | Governança por flash loan | pendente |
 | 12 | Reentrância somente-leitura | pendente |
@@ -168,6 +168,19 @@ local.
 | Loja (card "Sanduíche") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.sandwich`); rotas `/api/lab/sandwich/*` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
 | Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`sanduiche: ...`) | - |
 | Documento | [`08-sanduiche-slippage.md`](08-sanduiche-slippage.md) | - |
+
+### Ataque 9: Oráculo spot + flash loan
+
+| Camada | Arquivo | Linhas |
+|---|---|---|
+| Contrato vulnerável | [`src/vulnerable/LendingPoolVulnerable.sol`](../../src/vulnerable/LendingPoolVulnerable.sol) | - |
+| Contrato corrigido | [`src/fixed/LendingPoolFixed.sol`](../../src/fixed/LendingPoolFixed.sol) | - |
+| Contrato atacante | [`src/exploits/FlashLoanOracleAttacker.sol`](../../src/exploits/FlashLoanOracleAttacker.sol) | - |
+| Teste Foundry | [`test/exploits/FlashLoanOracleManipulation.t.sol`](../../test/exploits/FlashLoanOracleManipulation.t.sol) | - |
+| Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 4: flash loan) | - |
+| Loja (card "Oráculo spot + flash loan") | [`shop/public/app.js`](../../shop/public/app.js) (`ATTACKS.flash`); rota `/api/lab/flash/new` em [`shop/app/shop.js`](../../shop/app/shop.js) | - |
+| Teste e2e da loja | [`shop/e2e/proofs.spec.js`](../../shop/e2e/proofs.spec.js) (`flash: ...`) | - |
+| Documento | [`09-oraculo-flash-loan.md`](09-oraculo-flash-loan.md) | - |
 
 ### O que cada cenário declara
 

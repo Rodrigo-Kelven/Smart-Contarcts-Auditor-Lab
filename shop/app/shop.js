@@ -20,7 +20,7 @@ const VAULT_ABI = parseAbi(['function deposit(uint256,address) returns (uint256)
 const SWAP_ABI = parseAbi(['function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256) returns (uint256)', 'function quote(address,address,uint256) view returns (uint256)', 'function addLiquidity(address,address,uint256,uint256,address) returns (uint256)']);
 const FACTORY_ABI = parseAbi(['function createPair(address,address) returns (address)']);
 const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
-const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed']);
+const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
 // Preco: 1 unidade do catalogo = 0.01 ETH.
 const toWei = (units) => BigInt(Math.round(units)) * 10n ** 16n;
@@ -277,6 +277,25 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
           return send(200, { eveA: (await bal(m.A, eve)).toString() });
         }
         return send(400, { error: 'acao invalida' });
+      } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
+    }
+    // Ataque 9 (oraculo spot + flash loan): mercado novo por execucao (o pool "se gasta"): tokens A/B, AMM, flash lender, oraculo externo e o pool da MODE.
+    // O atacante e contrato do proprio visitante (artefato FlashLoanOracleAttacker); aqui so se prepara o alvo.
+    if (!mock && req.method === 'POST' && p === '/api/lab/flash/new') {
+      try {
+        const f = chain.funder, from = f.account.address, K = 1000n * 10n ** 18n, max = 2n ** 256n - 1n, gas = 3_000_000n;
+        const nonce0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+        const [A, B, amm, lender, oracle, pool] = [0, 1, 2, 3, 4, 5].map((i) => getContractAddress({ from, nonce: BigInt(nonce0 + i) }));
+        const dep = (file, name, args) => (n) => { const { abi, bytecode } = readArtifact(file, name); return f.deployContract({ abi, bytecode, args, nonce: n, gas }); };
+        const call = (address, abi, functionName, args) => (n) => f.writeContract({ address, abi, functionName, args, nonce: n, gas });
+        const V = MODE === 'vulnerable';
+        await labBatch(f, [dep('MockERC20', 'MockERC20', ['Token A', 'TKA']), dep('MockERC20', 'MockERC20', ['Token B', 'TKB']),
+          dep('SimpleAMM', 'SimpleAMM', [A, B]), dep('SimpleFlashLender', 'SimpleFlashLender', [A, 0n]), dep('ExternalPriceOracle', 'ExternalPriceOracle', [10n ** 18n]),
+          V ? dep('LendingPoolVulnerable', 'LendingPoolVulnerable', [B, A, amm]) : dep('LendingPoolFixed', 'LendingPoolFixed', [B, A, oracle]),
+          ...[A, B].flatMap((t) => [call(t, ERC20_ABI, 'mint', [from, 100n * K]), call(t, ERC20_ABI, 'approve', [amm, max])]),
+          call(amm, parseAbi(['function addLiquidity(uint256,uint256)']), 'addLiquidity', [100n * K, 100n * K]),
+          call(A, ERC20_ABI, 'mint', [lender, 200n * K]), call(A, ERC20_ABI, 'mint', [pool, 50n * K])]);
+        return send(200, { tokenA: A, tokenB: B, amm, lender, pool, mode: MODE });
       } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.
