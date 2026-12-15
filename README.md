@@ -100,7 +100,7 @@ O Dora **não** lista transações: para ver o que seu ataque fez, use o painel 
 ```
  Kurtosis (Docker): 3 nós Ethereum + 384 validadores        RPC :32003 · Beacon :33001 · Dora :36000
    │
-   ├─ deploy (Deploy.s.sol, DeployProtocol.s.sol) ──▶ contratos vulneráveis + corrigidos + tokens LTA/LTB
+   ├─ deploy (Deploy.s.sol, DeployProtocol.s.sol) ──▶ contratos vulneráveis + corrigidos + tokens WETH/XMR
    │                                                     (endereços em broadcast/)
    ├─ MetaMask / Wallet Lab :8788 ──────────────────▶ você ataca com a sua wallet
    ├─ painel :8787 · bots · mev · loja :3001 ──▶ observam e geram atividade na mesma rede

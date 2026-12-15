@@ -7,7 +7,7 @@
 // QUIET=1 (so o resumo periodico), PROFILE=all|transfers (transfers: so ETH/token entre wallets),
 // ETH_MIN/ETH_MAX (0.01/2, em ETH) e TOKEN_MIN/TOKEN_MAX (1/500, em tokens) = valores das transferencias.
 // SHOP_URL (so 127.0.0.1/localhost, ex.: http://127.0.0.1:3002) liga a acao `shop`: o bot compra na loja
-// ficticia (shop/), paga em LTA e informa o txHash. SHOP_WEIGHT (10) e o peso dela; sem SHOP_URL o peso e 0.
+// ficticia (shop/), paga em WETH e informa o txHash. SHOP_WEIGHT (10) e o peso dela; sem SHOP_URL o peso e 0.
 //
 // Nota: PoS nao minera (nao ha mineracao nem hashrate). O equivalente e a PROPOSICAO de blocos:
 // a cada slot um validador e sorteado para propor o bloco; o painel mostra o proposer de cada bloco.
@@ -212,7 +212,7 @@ function track(from, to, kind, v) {
   const c = ((flow[from.n] ??= {})[to.n] ??= { n: 0, eth: 0n, tok: 0n });
   c.n++; c[kind] += v;
 }
-const sym = (t) => (t === tokenA ? 'LTA' : 'LTB');
+const sym = (t) => (t === tokenA ? 'WETH' : 'XMR');
 const actions = [
   [30, 'eth', async (b) => {
     const to = other(b); const v = units(between(ETH_MIN, ETH_MAX));
@@ -236,7 +236,7 @@ const actions = [
     const [rA, rB] = pairToken0.toLowerCase() === tokenA.toLowerCase() ? [r0, r1] : [r1, r0];
     const bAmt = (a * rB) / rA;
     await ensure(b, tokenA, a); await ensure(b, tokenB, bAmt);
-    await run(b, 'liquidez+', `adiciona liquidez ${fmt(a)} LTA + ${fmt(bAmt)} LTB`,
+    await run(b, 'liquidez+', `adiciona liquidez ${fmt(a)} WETH + ${fmt(bAmt)} XMR`,
       () => send(b, router, routerAbi, 'addLiquidity', [tokenA, tokenB, a, bAmt, b.address]));
   }],
   [4, 'liquidez-', async (b) => {
@@ -247,26 +247,26 @@ const actions = [
   [5, 'supply', async (b) => {
     const m = pick(lends); const v = units(between(100, 2000));
     await ensure(b, tokenA, v);
-    await run(b, 'supply', `fornece ${fmt(v)} LTA ao mercado ${m.slice(0, 8)}`, () => send(b, m, lendAbi, 'supply', [v]));
+    await run(b, 'supply', `fornece ${fmt(v)} WETH ao mercado ${m.slice(0, 8)}`, () => send(b, m, lendAbi, 'supply', [v]));
   }],
   [5, 'borrow', async (b) => {
     const m = pick(lends); const c = units(between(100, 1000));
     await ensure(b, tokenB, c);
-    await run(b, 'borrow', `deposita ${fmt(c)} LTB de colateral`, () => send(b, m, lendAbi, 'depositCollateral', [c]));
+    await run(b, 'borrow', `deposita ${fmt(c)} XMR de colateral`, () => send(b, m, lendAbi, 'depositCollateral', [c]));
     const max = await read(m, lendAbi, 'maxBorrow', [b.address]);
     const take = (max * 50n) / 100n; // 50% do limite: posicao confortavel
-    if (take > 0n) await run(b, 'borrow', `toma emprestado ${fmt(take)} LTA`, () => send(b, m, lendAbi, 'borrow', [take]));
+    if (take > 0n) await run(b, 'borrow', `toma emprestado ${fmt(take)} WETH`, () => send(b, m, lendAbi, 'borrow', [take]));
   }],
   [3, 'repay', async (b) => {
     const m = pick(lends); const d = await read(m, lendAbi, 'debtOf', [b.address]);
     if (d === 0n) return;
     await ensure(b, tokenA, d);
-    await run(b, 'repay', `paga ${fmt(d)} LTA da divida`, () => send(b, m, lendAbi, 'repay', [d + d / 100n]));
+    await run(b, 'repay', `paga ${fmt(d)} WETH da divida`, () => send(b, m, lendAbi, 'repay', [d + d / 100n]));
   }],
   [3, 'vault+', async (b) => {
     const v = pick(vaults); const a = units(between(100, 1000));
     await ensure(b, tokenA, a);
-    await run(b, 'vault+', `deposita ${fmt(a)} LTA no vault ${v.slice(0, 8)}`, () => send(b, v, vaultAbi, 'deposit', [a, b.address]));
+    await run(b, 'vault+', `deposita ${fmt(a)} WETH no vault ${v.slice(0, 8)}`, () => send(b, v, vaultAbi, 'deposit', [a, b.address]));
   }],
   [2, 'vault-', async (b) => {
     const v = pick(vaults); const s = await read(v, vaultAbi, 'balanceOf', [b.address]);
@@ -363,7 +363,7 @@ async function summary() {
     const borrows = await Promise.all(lends.map((m) => read(m, lendAbi, 'totalBorrows')));
     const acts = Object.entries(stats.byAction).map(([k, v]) => `${k}:${v}`).join(' ');
     console.log(`\n=== bloco ${await pub.getBlockNumber()} | tx ok ${stats.ok}, falhas ${stats.fail} | ${acts}`);
-    console.log(`    pool LTA/LTB: ${fmt(r0)} / ${fmt(r1)} | caixa dos mercados: ${cash.map(fmt).join(' / ')} | emprestado: ${borrows.map(fmt).join(' / ')}`);
+    console.log(`    pool WETH/XMR: ${fmt(r0)} / ${fmt(r1)} | caixa dos mercados: ${cash.map(fmt).join(' / ')} | emprestado: ${borrows.map(fmt).join(' / ')}`);
     console.log(flowMatrix());
   } catch { /* chain indisponivel agora */ }
 }

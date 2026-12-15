@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Script unico do laboratorio: usa a rede multi-node (Kurtosis, ./lab/chain-up.sh),
 # expoe o RPC (tunel opcional), mostra os dados da rede para o MetaMask, pede o endereco
-# da wallet e faz o deploy + financiamento (50 ETH + 10k LTA + 10k LTB).
+# da wallet e faz o deploy + financiamento (50 ETH + 10k WETH + 10k XMR).
 #
 # Uso: ./lab/chain-up.sh   (uma vez)   e depois   ./lab/lab.sh
 # Ctrl+C encerra o menu e o tunel (a rede continua; ./lab/chain-down.sh a derruba).
@@ -102,8 +102,8 @@ if ! forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLO
 fi
 grep -E "^\s+\S.*: +0x[0-9a-fA-F]{40}" "$LOG_DIR/deploy.log" | head -30 || true
 
-TOKEN_A="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
-TOKEN_B="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
+TOKEN_A="$(grep -o 'TokenA (WETH): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
+TOKEN_B="$(grep -o 'TokenB (XMR): *0x[0-9a-fA-F]*' "$LOG_DIR/deploy.log" | grep -o '0x.*')"
 echo
 echo "==> Implantando o protocolo de exemplo (MiniSwap + MiniLend + vaults)..."
 if ! TOKEN_A="$TOKEN_A" TOKEN_B="$TOKEN_B" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast >"$LOG_DIR/protocol.log" 2>&1; then
@@ -114,7 +114,7 @@ grep -E "^\s+\S.*: +0x[0-9a-fA-F]{40}" "$LOG_DIR/protocol.log" | head -20 || tru
 echo
 if [ -n "$WALLET_ADDRESS" ]; then
   echo "Saldo de $WALLET_ADDRESS: $(cast balance "$WALLET_ADDRESS" --ether --rpc-url "$RPC_URL") ETH"
-  echo "Tokens LTA/LTB: importe no MetaMask (Importar tokens) usando os enderecos TokenA/TokenB acima."
+  echo "Tokens WETH/XMR: importe no MetaMask (Importar tokens) usando os enderecos TokenA/TokenB acima."
 fi
 echo "Enderecos completos: broadcast/Deploy.s.sol/$CHAIN_ID/run-latest.json"
 echo "Mais saldo ao vivo: ./lab/fund-wallet.sh <endereco> <ETH>"
@@ -134,7 +134,7 @@ done < <(list_accounts)
 tok_bal() { cast format-units "$(cast call "$1" 'balanceOf(address)(uint256)' "$2" --rpc-url "$RPC_URL" | awk '{print $1}')" 18; }
 
 list_wallets() {
-  printf '\n %-3s %-11s %-44s %-14s %-14s %-14s\n' "#" "origem" "endereco" "ETH" "LTA" "LTB"
+  printf '\n %-3s %-11s %-44s %-14s %-14s %-14s\n' "#" "origem" "endereco" "ETH" "WETH" "XMR"
   for i in "${!WALLETS[@]}"; do
     w="${WALLETS[$i]}"
     printf ' %-3s %-11s %-44s %-14.4f %-14.4f %-14.4f\n' "$((i + 1))" "${LABELS[$i]}" "$w" \
@@ -155,11 +155,11 @@ ask_wallet() { # $1 = rotulo
 ask_asset() { # $1 = incluir ETH? (1/0)
   local c
   while true; do
-    if [ "$1" = 1 ]; then read -r -p "Moeda [1=ETH 2=LTA 3=LTB]: " c || return 1; else read -r -p "Token [2=LTA 3=LTB]: " c || return 1; fi
+    if [ "$1" = 1 ]; then read -r -p "Moeda [1=ETH 2=WETH 3=XMR]: " c || return 1; else read -r -p "Token [2=WETH 3=XMR]: " c || return 1; fi
     case "$c" in
       1) [ "$1" = 1 ] && { ASK_SYMBOL=ETH; ASK_TOKEN=""; return 0; } ;;
-      2) ASK_SYMBOL=LTA; ASK_TOKEN="$TOKEN_A"; return 0 ;;
-      3) ASK_SYMBOL=LTB; ASK_TOKEN="$TOKEN_B"; return 0 ;;
+      2) ASK_SYMBOL=WETH; ASK_TOKEN="$TOKEN_A"; return 0 ;;
+      3) ASK_SYMBOL=XMR; ASK_TOKEN="$TOKEN_B"; return 0 ;;
     esac
     echo "  Opcao invalida."
   done

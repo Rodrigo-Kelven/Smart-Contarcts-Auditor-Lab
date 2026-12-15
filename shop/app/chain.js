@@ -1,5 +1,5 @@
 // Acesso a chain LOCAL do laboratorio (so chaves publicas da mnemonica do Foundry).
-// RPC_URL e CHAIN_ID obrigatorios via env (sem defaults); o endereco do LTA vem do broadcast, como em bots/index.js.
+// RPC_URL e CHAIN_ID obrigatorios via env (sem defaults); o endereco do WETH vem do broadcast, como em bots/index.js.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPublicClient, createWalletClient, defineChain, http, parseAbiItem, parseEther } from 'viem';

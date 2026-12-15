@@ -37,11 +37,11 @@ local não é acessível: use o túnel que o `lab.sh` abre (`cloudflared`/`ngrok
 ```
 
 O saldo aparece em até 1 slot (3 s). Se o `lab.sh` pediu o seu endereço, ele já enviou
-50 ETH + 10.000 LTA + 10.000 LTB.
+50 ETH + 10.000 WETH + 10.000 XMR.
 
 ## 4. Moedas (tokens)
 
-Existem dois tokens de teste (`MockERC20`): **LTA** e **LTB**. A função `mint` não tem controle de
+Existem dois tokens de teste (`MockERC20`): **WETH** e **XMR**. A função `mint` não tem controle de
 acesso **de propósito**, então qualquer conta cria saldo à vontade (nunca faça isso num token real).
 
 - **Ver o saldo no MetaMask:** *Importar tokens* → cole o endereço do token (o `lab.sh` imprime
@@ -70,7 +70,7 @@ forge create src/mocks/MockERC20.sol:MockERC20 --constructor-args "Minha Moeda" 
 A página tem quatro blocos:
 
 1. **Conectar:** adiciona e troca para a rede do laboratório, e mostra o comando `fund-wallet.sh` com o seu endereço.
-2. **Moedas:** `mint` de LTA/LTB para você e atalho para mostrar o token no MetaMask.
+2. **Moedas:** `mint` de WETH/XMR para você e atalho para mostrar o token no MetaMask.
 3. **Ataque 1 (controle de acesso ausente):** tabela com `UnprotectedTreasury` (vulnerável) e
    `UnprotectedTreasuryFixed` (corrigida), mostrando dono e saldo, e um botão **Atacar `withdrawAll()`**.
    O botão primeiro **simula** a chamada e depois envia a transação com gás fixo, para que, na

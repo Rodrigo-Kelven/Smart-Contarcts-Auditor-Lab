@@ -93,7 +93,7 @@ Prefira `manage.sh stop rede`, que também limpa os endereços de deploy antigos
 
 **O que faz:** o fluxo "da palestra". Confere a rede, abre túnel HTTPS opcional para o
 celular, mostra os dados da rede para o MetaMask, pergunta o endereço da **sua wallet**,
-faz o deploy e a financia (**50 ETH + 10.000 LTA + 10.000 LTB**), e deixa um menu no ar
+faz o deploy e a financia (**50 ETH + 10.000 WETH + 10.000 XMR**), e deixa um menu no ar
 até `Ctrl+C` (a rede continua).
 **Variável:** `NO_TUNNEL=1` (não abre túnel).
 
@@ -101,10 +101,10 @@ Menu do `lab.sh`:
 
 | Opção | O que faz |
 |---|---|
-| 1 | Lista as wallets com saldo de ETH, LTA e LTB |
-| 2 | Cria moeda (ETH, LTA ou LTB) para uma wallet |
+| 1 | Lista as wallets com saldo de ETH, WETH e XMR |
+| 2 | Cria moeda (ETH, WETH ou XMR) para uma wallet |
 | 3 | Transfere entre wallets |
-| 4 | Queima tokens (LTA/LTB) |
+| 4 | Queima tokens (WETH/XMR) |
 | 5 | Status da rede: bloco, slot, proponente, finalização |
 | 6 | Mostra mnemônica e chaves das contas do laboratório (para importar no MetaMask) |
 | 7 | Sai (encerra o menu e o túnel; a rede continua) |
@@ -217,7 +217,7 @@ contratos (endereços novos; fundos perdidos continuam perdidos).
 | Reentrância | cofre com 3 ETH vai a 0; atacante sai com 4 ETH (entrou com 1) | atacante só recupera o 1 ETH; cofre segue com 3 |
 | `tx.origin` | a dona chama a isca e a carteira esvazia | reverte com `nao autorizado` |
 | Sem controle de acesso | qualquer um chama `withdrawAll()` e leva tudo | reverte com `onlyOwner` |
-| Flash loan + oráculo | pool vai de 50.000 a 26.000 LTA; atacante lucra 4.000 LTA sem capital | reverte com `sem fundos para quitar o flash loan` |
+| Flash loan + oráculo | pool vai de 50.000 a 26.000 WETH; atacante lucra 4.000 WETH sem capital | reverte com `sem fundos para quitar o flash loan` |
 
 ### `./lab/mev.sh`
 
@@ -231,7 +231,7 @@ ROUTER=fixed ./lab/mev.sh    # vítima no roteador CORRIGIDO: a troca reverte, a
 ```
 
 Variáveis: `VICTIM_AMOUNT` (10000), `EVE_MULT` (4). Acompanhe ao vivo no painel. Referência: vítima
-recebe ~30 % menos e o atacante lucra ~2.885 LTA; no corrigido o atacante perde ~201 LTA em taxas.
+recebe ~30 % menos e o atacante lucra ~2.885 WETH; no corrigido o atacante perde ~201 WETH em taxas.
 Se as 3 transações não caírem no mesmo bloco, o relatório diz "dividido" e o resultado varia.
 
 ### `./lab/campaign.sh`

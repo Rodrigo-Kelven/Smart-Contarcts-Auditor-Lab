@@ -12,7 +12,7 @@
 
 | Feature | Já existe | Lacuna |
 |---|---|---|
-| F1 Loja tipo iFood + E2E | nada | app inteiro: catálogo, carrinho, checkout (pagamento em LTA on-chain), versão vulnerável e corrigida, suíte E2E em 3 fases |
+| F1 Loja tipo iFood + E2E | nada | app inteiro: catálogo, carrinho, checkout (pagamento em WETH on-chain), versão vulnerável e corrigida, suíte E2E em 3 fases |
 | F2 Bots (mineração + transferências) | `bots/index.js` já faz ETH/token/swap/LP/lending/vault | PoS não tem mineração: o equivalente é visualizar deveres de validador/proponente; falta perfil "só transferências" e relatório de fluxo entre wallets |
 | F3 Painel mempool | `pending` (contagem) em `snapshot()`; `bots/mev.js` observa o mempool | aba com txs pendentes (de, para, tipo, gas, gorjeta), idade, ligação com alertas de MEV |
 | F4 Menu de testes/ataques | `lab.sh` (menu de wallets), `demo.sh`, `campaign.sh`, `mev.sh` dispersos | menu único dirigido por um registro de cenários (atacar, corrigir, retestar, relatório) |
@@ -67,7 +67,7 @@ T0 Fundação (registro de cenários + limpeza Anvil)
 - Verificação: um cenário completo (atacar → corrigir → retestar) só pelo menu.
 
 ### T6 Loja simulada + E2E (F1)
-- `shop/`: backend Node (catálogo, carrinho, pedidos, checkout com pagamento em LTA na chain local) e front simples; variantes `shop/vulnerable` e `shop/fixed` com falhas didáticas de aplicação web (preço vindo do cliente, IDOR em pedidos, pagamento on-chain não conferido, XSS refletido na busca).
+- `shop/`: backend Node (catálogo, carrinho, pedidos, checkout com pagamento em WETH na chain local) e front simples; variantes `shop/vulnerable` e `shop/fixed` com falhas didáticas de aplicação web (preço vindo do cliente, IDOR em pedidos, pagamento on-chain não conferido, XSS refletido na busca).
 - Playwright em 3 fases: (1) compra normal; (2) suíte de ataques contra a vulnerável (provas automatizadas, só em `127.0.0.1`); (3) mesma suíte contra a corrigida deve falhar e a compra normal continua passando.
 - Bots passam a gerar pedidos como clientes; painel mostra pedidos e alertas da loja.
 - Verificação: `npm run e2e` gera relatório antes/depois.

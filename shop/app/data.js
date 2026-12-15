@@ -1,4 +1,4 @@
-// Catalogo FICTICIO. Precos em LTA (token do laboratorio), inteiros. Os ids d1..d6 sao usados
+// Catalogo FICTICIO. Precos em WETH (token do laboratorio), inteiros. Os ids d1..d6 sao usados
 // pelos testes e pelos bots: nao renumerar. `hue` (0-360) colore a marca do restaurante.
 export const categories = [
   { id: 'pizza', name: 'Pizza', emoji: '🍕' },

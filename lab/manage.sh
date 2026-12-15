@@ -67,7 +67,7 @@ start_svc() {
         echo "  implantando tokens e protocolo..."
         log="$(mktemp)"; trap 'rm -f "$log"' EXIT
         forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast --start-fresh >"$log" 2>&1 || { tail -15 "$log"; exit 1; }
-        ta="$(grep -o 'TokenA (LTA): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"; tb="$(grep -o 'TokenB (LTB): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"
+        ta="$(grep -o 'TokenA (WETH): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"; tb="$(grep -o 'TokenB (XMR): *0x[0-9a-fA-F]*' "$log" | grep -o '0x.*')"
         TOKEN_A="$ta" TOKEN_B="$tb" forge script script/DeployProtocol.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_KEY" --broadcast --start-fresh >"$log" 2>&1 || { tail -15 "$log"; exit 1; }
         echo "  deploy concluido (TokenA $ta)." ) || return 1
       # painel, bots e loja leem os enderecos so ao iniciar: reinicia os que estavam no ar

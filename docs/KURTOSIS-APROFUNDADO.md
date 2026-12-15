@@ -532,7 +532,7 @@ gênese** com 1 000 000 ETH.
 | #1 | atacante / searcher de MEV |
 | #3 | vítima do sanduíche |
 | #10 a #19 | bots de atividade aleatória |
-| sua wallet | recebe 50 ETH + 10 000 LTA/LTB do deploy; assina pelo MetaMask |
+| sua wallet | recebe 50 ETH + 10 000 WETH/XMR do deploy; assina pelo MetaMask |
 
 ### Endereços dos contratos
 

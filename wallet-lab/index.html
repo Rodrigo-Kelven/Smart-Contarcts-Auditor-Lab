@@ -91,7 +91,7 @@ async function connect() {
   $('acct').textContent = me;
   $('fund').textContent = `Sem saldo? ./lab/fund-wallet.sh ${me} 100`;
   const tok = Object.entries(cfg.contracts).filter(([n]) => n.startsWith('MockERC20'));
-  $('token').replaceChildren(...tok.map(([n, a], i) => new Option(`${i ? 'LTB' : 'LTA'} (${short(a)})`, a)));
+  $('token').replaceChildren(...tok.map(([n, a], i) => new Option(`${i ? 'XMR' : 'WETH'} (${short(a)})`, a)));
   await refresh();
   log(`Conectado: ${me}`, 'ok');
 }
@@ -196,7 +196,7 @@ $('mint').onclick = async () => {
     log(`mint enviado: ${hash}`); await waitReceipt(hash); await refresh();
   } catch (e) { log(e.message, 'err'); }
 };
-$('watch').onclick = () => eth.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: $('token').value, symbol: $('token').selectedIndex ? 'LTB' : 'LTA', decimals: 18 } } }).catch((e) => log(e.message, 'err'));
+$('watch').onclick = () => eth.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: $('token').value, symbol: $('token').selectedIndex ? 'XMR' : 'WETH', decimals: 18 } } }).catch((e) => log(e.message, 'err'));
 </script>
 </body>
 </html>

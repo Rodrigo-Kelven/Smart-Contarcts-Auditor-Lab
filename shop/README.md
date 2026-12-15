@@ -39,7 +39,7 @@ cd shop && npm ci && npx playwright install chromium   # uma vez
 Os scripts sobem e derrubam o servidor sozinhos. Uma prova só: `npm run e2e:attack -- --grep preco` (`preco`, `idor`, `pagamento`, `xss`).
 
 - **Offline (sem chain):** `SHOP_PAYMENT=mock npm run e2e:all`. XSS, IDOR e preço rodam completos; a prova de pagamento cobre só o replay de `txHash` (valor e destinatário exigem a chain).
-- **Pagamento real:** com a rede no ar, `source ../lab/chain-lib.sh && npm run e2e:all` (exige `RPC_URL`/`CHAIN_ID`, sem defaults; testes usam as contas #7 e #8 e o faucet livre do LTA).
+- **Pagamento real:** com a rede no ar, `source ../lab/chain-lib.sh && npm run e2e:all` (exige `RPC_URL`/`CHAIN_ID`, sem defaults; testes usam as contas #7 e #8 e o faucet livre do WETH).
 
 ## Integração
 

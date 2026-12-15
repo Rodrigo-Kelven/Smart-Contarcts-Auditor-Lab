@@ -131,14 +131,14 @@ com a diferença.
 
 **Passo a passo** (`src/exploits/FlashLoanOracleAttacker.sol`):
 
-1. Pega 20.000 LTA emprestados (sem capital próprio).
-2. Vende os 20.000 LTA na AMM. O LTA fica "abundante" lá: o preço do LTA em LTB
-   despenca e o atacante recebe LTB.
-3. Deposita o LTB recebido como colateral no pool de empréstimo.
+1. Pega 20.000 WETH emprestados (sem capital próprio).
+2. Vende os 20.000 WETH na AMM. O WETH fica "abundante" lá: o preço do WETH em XMR
+   despenca e o atacante recebe XMR.
+3. Deposita o XMR recebido como colateral no pool de empréstimo.
 4. O pool consulta o preço **na mesma AMM que acabou de ser distorcida**. Com
-   o LTA "barato", cada LTB de colateral permite pegar **mais LTA** emprestado.
+   o WETH "barato", cada XMR de colateral permite pegar **mais WETH** emprestado.
 5. Toma emprestado esse valor inflado, devolve o flash loan e embolsa a
-   diferença (no laboratório: 4.000 LTA de lucro).
+   diferença (no laboratório: 4.000 WETH de lucro).
 
 **Causa raiz:** usar o **preço à vista de uma única pool** como fonte de
 verdade. Quem tem muito capital momentâneo (e o flash loan dá isso de graça)

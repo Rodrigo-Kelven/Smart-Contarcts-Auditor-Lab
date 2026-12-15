@@ -80,7 +80,7 @@ Mini-protocolo no estilo Uniswap + Compound, como **alvo de auditoria**. É impl
 | Vaults | `src/protocol/MiniVault.sol` | ERC-4626 simplificado: **Vulnerável** (cotas inflaveis por doação) e **Corrigido** (cotas virtuais) |
 
 Números medidos (pool 100.000/100.000, preço 1:1): o sanduíche faz a vítima receber ~4.752 em vez
-de ~9.066 e rende ~4.805 ao atacante; o flash loan contra o MiniLend de preço spot rende ~49.550 LTA
+de ~9.066 e rende ~4.805 ao atacante; o flash loan contra o MiniLend de preço spot rende ~49.550 WETH
 sem capital próprio e deixa o mercado com dívida podre; contra o TWAP reverte.
 
 ## Fork de mainnet com hack histórico (opcional)

@@ -12,7 +12,7 @@ if (!['127.0.0.1', 'localhost'].includes(host)) { console.error(`[erro] RPC ${RP
 
 const root = join(import.meta.dirname, '..');
 
-// Endereços por nome; contratos repetidos viram Nome#1, Nome#2 (ordem de criacao: MockERC20#1 = LTA, #2 = LTB).
+// Endereços por nome; contratos repetidos viram Nome#1, Nome#2 (ordem de criacao: MockERC20#1 = WETH, #2 = XMR).
 function contracts() {
   const run = JSON.parse(readFileSync(join(root, 'broadcast/Deploy.s.sol', CHAIN_ID, 'run-latest.json'), 'utf8'));
   const seen = new Map(), out = {};

@@ -43,10 +43,10 @@ contract Deploy is Script {
         vm.startBroadcast(deployerKey);
 
         // --- Tokens mock ---
-        MockERC20 tokenA = new MockERC20("Lab Token A", "LTA");
-        MockERC20 tokenB = new MockERC20("Lab Token B", "LTB");
-        console2.log("TokenA (LTA):", address(tokenA));
-        console2.log("TokenB (LTB):", address(tokenB));
+        MockERC20 tokenA = new MockERC20("Lab Wrapped Ether", "WETH");
+        MockERC20 tokenB = new MockERC20("Lab Monero", "XMR");
+        console2.log("TokenA (WETH):", address(tokenA));
+        console2.log("TokenB (XMR):", address(tokenB));
 
         // --- AMM com liquidez inicial 1:1 ---
         SimpleAMM amm = new SimpleAMM(tokenA, tokenB);
@@ -113,7 +113,7 @@ contract Deploy is Script {
             require(ok, "falha ao financiar a wallet");
             tokenA.mint(walletToFund, 10_000e18);
             tokenB.mint(walletToFund, 10_000e18);
-            console2.log("Wallet financiada com 50 ETH + 10k LTA + 10k LTB:", walletToFund);
+            console2.log("Wallet financiada com 50 ETH + 10k WETH + 10k XMR:", walletToFund);
         } else {
             console2.log("WALLET_ADDRESS nao definido -- pulei o financiamento da wallet do celular.");
         }

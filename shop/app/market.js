@@ -16,7 +16,8 @@ const PAIR = parseAbi([
   'event Burn(address indexed to, uint256 amount0, uint256 amount1)',
   'event Swap(address indexed to, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out)',
 ]);
-const NAMES = ['Aurora', 'Basalto', 'Cobre', 'Delta', 'Eclipse', 'Fenix', 'Granito', 'Helio', 'Iris', 'Jade', 'Kairos', 'Lume', 'Mirra', 'Nebula', 'Opala', 'Prisma', 'Quartzo', 'Raio', 'Safira', 'Topazio'];
+const TOKENS = [['Monero', 'XMR'], ['Wrapped Ether', 'WETH'], ['Thala', 'THL'], ['Solana', 'SOL'], ['Chainlink', 'LINK'], ['Cosmos', 'ATOM'], ['Polkadot', 'DOT'], ['Uniswap', 'UNI'], ['Aave', 'AAVE'], ['Maker', 'MKR'],
+  ['Curve', 'CRV'], ['Cardano', 'ADA'], ['Avalanche', 'AVAX'], ['Arbitrum', 'ARB'], ['Optimism', 'OP'], ['Lido', 'LDO'], ['Synthetix', 'SNX'], ['Compound', 'COMP'], ['Litecoin', 'LTC'], ['Stellar', 'XLM']].map(([name, symbol]) => ({ name, symbol }));
 const SEED_POOLS = [[0, 1], [1, 2], [2, 3], [0, 2], [0, 3]]; // pares iniciais (indices dos 4 tokens semeados)
 const num = (v) => Number(formatUnits(v, 18));
 const tokens18 = (x) => BigInt(Math.max(1, Math.floor(x))) * E18;
@@ -31,9 +32,9 @@ export function createMarket({ chain, labBatch, rand = Math.random }) {
   const nextNonce = async () => BigInt(await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' }));
   const tok = (a) => m.tokens.find((t) => t.address?.toLowerCase() === String(a).toLowerCase());
   const newTokenSpec = () => {
-    const used = new Set(m.tokens.map((t) => t.name)), free = NAMES.filter((n) => !used.has(n));
-    const name = free.length ? free[Math.floor(rand() * free.length)] : `Token${m.tokens.length + 1}`;
-    return { name, symbol: name.slice(0, 3).toUpperCase() + (free.length ? '' : m.tokens.length), usd: Math.round(Math.exp(Math.log(0.25) + rand() * Math.log(3000 / 0.25)) * 100) / 100 };
+    const used = new Set(m.tokens.map((t) => t.symbol)), free = TOKENS.filter((t) => !used.has(t.symbol));
+    const { name, symbol } = free.length ? free[Math.floor(rand() * free.length)] : { name: `Token${m.tokens.length + 1}`, symbol: `TK${m.tokens.length + 1}` };
+    return { name, symbol, usd: Math.round(Math.exp(Math.log(0.25) + rand() * Math.log(3000 / 0.25)) * 100) / 100 };
   };
   // liquidez inicial equivalente a ~US$ 20 mil..100 mil por lado
   const seedAmounts = (a, b) => { const usd = 20_000 + rand() * 80_000; return [tokens18(usd / a.usd), tokens18(usd / b.usd)]; };
@@ -43,7 +44,7 @@ export function createMarket({ chain, labBatch, rand = Math.random }) {
     const specs = [0, 1, 2, 3].map(() => { const s = newTokenSpec(); m.tokens.push({ ...s, address: null }); return s; });
     const n0 = await nextNonce(), addr = (i) => getContractAddress({ from, nonce: n0 + BigInt(i) });
     const [factory, router] = [addr(4), addr(5)];
-    await labBatch(f, [...specs.map((s) => dep('MockERC20', [`${s.name} Token`, s.symbol])), dep('MiniSwapFactory', []), dep('MiniSwapRouter', [factory]),
+    await labBatch(f, [...specs.map((s) => dep('MockERC20', [s.name, s.symbol])), dep('MiniSwapFactory', []), dep('MiniSwapRouter', [factory]),
       ...SEED_POOLS.map(([a, b]) => call(factory, FACTORY, 'createPair', [addr(a), addr(b)]))]);
     m.factory = factory; m.router = router; m.tokens.forEach((t, i) => { t.address = addr(i); });
     const amounts = SEED_POOLS.map(([a, b]) => seedAmounts(m.tokens[a], m.tokens[b]));
@@ -93,7 +94,7 @@ export function createMarket({ chain, labBatch, rand = Math.random }) {
   const newToken = () => serial(async () => {
     await ensure();
     const spec = newTokenSpec(), address = getContractAddress({ from, nonce: await nextNonce() });
-    await labBatch(f, [dep('MockERC20', [`${spec.name} Token`, spec.symbol]), call(address, ERC20, 'mint', [from, 1_000_000_000n * E18]), call(address, ERC20, 'approve', [m.router, MAX])]);
+    await labBatch(f, [dep('MockERC20', [spec.name, spec.symbol]), call(address, ERC20, 'mint', [from, 1_000_000_000n * E18]), call(address, ERC20, 'approve', [m.router, MAX])]);
     const t = { ...spec, address }; m.tokens.push(t); return t;
   });
   // cria o par (a,b) com liquidez inicial a preco de referencia

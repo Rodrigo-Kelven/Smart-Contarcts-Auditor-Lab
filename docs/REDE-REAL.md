@@ -49,8 +49,8 @@ grava em `chain.env`, que os demais scripts leem ([lab/chain-lib.sh](../lab/chai
 1. **Adicionar a rede**: seletor de rede → Adicionar rede → manualmente. Nome
    `Lab Real`, URL RPC `http://127.0.0.1:32003`, ID da cadeia `3151908`, símbolo `ETH`.
 2. **Informar a wallet**: rode `./lab/lab.sh` e cole o endereço quando ele pedir. O deploy
-   envia **50 ETH + 10 000 LTA + 10 000 LTB** para ele.
-3. **Ver os tokens**: *Importar tokens* com os endereços `TokenA (LTA)` e `TokenB (LTB)`
+   envia **50 ETH + 10 000 WETH + 10 000 XMR** para ele.
+3. **Ver os tokens**: *Importar tokens* com os endereços `TokenA (WETH)` e `TokenB (XMR)`
    impressos no deploy.
 4. **Mais saldo**: menu do `lab.sh`, opção 2 (ETH ou tokens) ou
    `./lab/fund-wallet.sh <endereco> <ETH>`. O saldo aparece em até 1 slot (3 s).
@@ -61,7 +61,7 @@ grava em `chain.env`, que os demais scripts leem ([lab/chain-lib.sh](../lab/chai
    Avançado → *Limpar dados da aba de atividade*.
 
 Verificado por linha de comando: deploy financiando uma wallet externa (50 ETH + 10 000
-LTA/LTB), ETH extra pelo menu (50 → 55) e mint/transferência de tokens. A conexão pela
+WETH/XMR), ETH extra pelo menu (50 → 55) e mint/transferência de tokens. A conexão pela
 **extensão MetaMask** em si precisa ser conferida por você (passos acima).
 
 ## Como os scripts assinam
@@ -91,12 +91,12 @@ posição de cada transação.
 ROUTER=fixed ./lab/mev.sh    # vítima no roteador CORRIGIDO
 ```
 
-Resultado de referência (10 000 LTA, pool de exemplo):
+Resultado de referência (10 000 WETH, pool de exemplo):
 
 | Roteador da vítima | Vítima | Atacante |
 |---|---|---|
-| Vulnerável (ignora `amountOutMin`) | recebe ~30 % menos | **lucro** de ~2 885 LTA |
-| Corrigido (respeita `amountOutMin`) | troca reverte, só perde o gás | **prejuízo** de ~201 LTA em taxas |
+| Vulnerável (ignora `amountOutMin`) | recebe ~30 % menos | **lucro** de ~2 885 WETH |
+| Corrigido (respeita `amountOutMin`) | troca reverte, só perde o gás | **prejuízo** de ~201 WETH em taxas |
 
 Na vida real nada garante que as três transações caiam no mesmo bloco; quando isso não
 acontece, o relatório diz "dividido" e o resultado varia.

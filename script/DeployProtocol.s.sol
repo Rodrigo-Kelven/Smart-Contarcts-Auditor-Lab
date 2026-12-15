@@ -13,7 +13,7 @@ import {MiniVaultVulnerable, MiniVaultFixed} from "../src/protocol/MiniVault.sol
 
 /// @title DeployProtocol
 /// @notice Implanta o protocolo de exemplo (MiniSwap + MiniLend + vaults) na chain
-///         local, reaproveitando os tokens LTA/LTB do Deploy.s.sol (TOKEN_A/TOKEN_B).
+///         local, reaproveitando os tokens WETH/XMR do Deploy.s.sol (TOKEN_A/TOKEN_B).
 ///         Sem essas variáveis, cria tokens novos (útil para rodar isolado).
 ///
 /// Uso (o lab.sh já faz isso):
@@ -40,8 +40,8 @@ contract DeployProtocol is Script {
             tokenA = MockERC20(envA);
             tokenB = MockERC20(envB);
         } else {
-            tokenA = new MockERC20("Lab Token A", "LTA");
-            tokenB = new MockERC20("Lab Token B", "LTB");
+            tokenA = new MockERC20("Lab Wrapped Ether", "WETH");
+            tokenB = new MockERC20("Lab Monero", "XMR");
         }
 
         // --- MiniSwap: fábrica, par A/B, roteadores (corrigido e vulnerável) ---
@@ -77,7 +77,7 @@ contract DeployProtocol is Script {
         vm.stopBroadcast();
 
         console2.log("MiniSwapFactory:", address(factory));
-        console2.log("MiniSwapPair (LTA/LTB):", address(pair));
+        console2.log("MiniSwapPair (WETH/XMR):", address(pair));
         console2.log("MiniSwapRouter:", address(router));
         console2.log("MiniSwapRouterVulnerable:", address(routerVuln));
         console2.log("SpotPriceSource:", address(spot));

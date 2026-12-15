@@ -34,7 +34,7 @@ Procure pelo sintoma. Se não achar, veja o que está ligado com `./lab/manage.s
 |---|---|
 | Não mostra saldo | Confirme Chain ID `3151908`, RPC `http://127.0.0.1:32003` e a conta ativa. Confira com `cast balance 0xSeuEndereco --ether --rpc-url http://127.0.0.1:32003` |
 | Saldo certo na rede, mas a extensão não atualiza; erro de nonce | Configurações → Avançado → **Limpar dados da aba de atividade** (a cadeia voltou ao bloco 0) |
-| Tokens LTA/LTB não aparecem | *Importar tokens* com o endereço do token (impresso no deploy) |
+| Tokens WETH/XMR não aparecem | *Importar tokens* com o endereço do token (impresso no deploy) |
 | Transação do ataque "falhou" | É o esperado na versão corrigida (revert com `OwnableUnauthorizedAccount`) |
 | No celular não conecta | O RPC local não é acessível pela LAN: use o túnel do `lab.sh` (`cloudflared`/`ngrok`) |
 

@@ -94,7 +94,7 @@ Validado localmente:
 - `lab/chaos.sh` (`stop-node`, `start-node`, `mempool-spam`): não foi executado contra a
   enclave Kurtosis; só a sintaxe e as guardas foram revisadas.
 - Pagamento on-chain da loja (`SHOP_PAYMENT=chain`): não foi exercitado com a chain no ar;
-  os valores de LTA e destinatário só foram cobertos pelo modo `mock`, que não os confere.
+  os valores de WETH e destinatário só foram cobertos pelo modo `mock`, que não os confere.
 - Ação `shop` dos bots (`SHOP_URL`): não foi executada contra a loja com a rede de pé.
 - Aba Mempool no navegador: não foi verificada visualmente; só o código e o SSE.
 - Fallback para o bloco `pending` (quando o nó não expõe `txpool_content`): não testado.
