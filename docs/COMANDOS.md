@@ -27,7 +27,7 @@ por todo o resto (Wallet Lab, painel, bots, loja).
 | [`dashboard.sh`](#labdashboardsh) | Painel ao vivo | sim | `:8787` |
 | [`menu.sh`](#labmenush) | Cenários atacar/corrigir/retestar | só alguns | menu no terminal |
 | [`demo.sh`](#labdemosh) | Ataque na chain, passo a passo | sim + deploy | menu no terminal |
-| [`mev.sh`](#labmevsh) | Sanduíche (MEV) real | sim + deploy | relatório |
+| [`mev.sh`](#labmevsh) | Sanduíche (MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco)) real | sim + deploy | relatório |
 | [`bots.sh`](#labbotssh) | Atividade aleatória | sim + deploy | resumo no terminal |
 | [`campaign.sh`](#labcampaignsh) | Todos os ataques, antes/depois | **não** | relatório em `reports/` |
 | [`chaos.sh`](#labchaossh) | Parar nós, spam de mempool | sim | - |

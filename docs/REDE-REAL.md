@@ -5,7 +5,7 @@ O laboratório roda numa rede Ethereum local completa, subida com
 [`ethpandaops/ethereum-package`](https://github.com/ethpandaops/ethereum-package).
 Foi escolhida no lugar de um dev node de nó único (como a Anvil) porque este não tem p2p,
 consenso, validadores nem disputa por posição no bloco: justamente o que uma auditoria
-precisa enxergar (validação, finalização, MEV).
+precisa enxergar (validação, finalização, MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco)).
 
 Primeira vez com Kurtosis? Leia o guia simples em [KURTOSIS.md](KURTOSIS.md). Quer cada
 contêiner, as portas e a arquitetura completa? Veja [KURTOSIS-APROFUNDADO.md](KURTOSIS-APROFUNDADO.md).

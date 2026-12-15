@@ -99,7 +99,7 @@ ataque com uma pool mais realista:
 | Bob | EOA | 2 ETH |
 | Carol | EOA | 1,5 ETH |
 | `PoolDepositor` (ex.: tesouraria de outro protocolo) | **contrato** | 4 ETH |
-| Eve (atacante) | EOA, via `ReentrancyAttacker` | 1 ETH |
+| Eve (nome convencional do atacante, de *eavesdropper*) | EOA, via `ReentrancyAttacker` | 1 ETH |
 
 `PoolDepositor` (`src/mocks/PoolDepositor.sol`) é um contrato genérico que só repassa ETH para o
 cofre (`depositFor() → vault.deposit{value: msg.value}()`) — representa qualquer contrato de

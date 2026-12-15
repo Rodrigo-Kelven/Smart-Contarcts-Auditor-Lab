@@ -47,7 +47,7 @@ No corrigido, o passo 3 reverte: `price()` exige `!locked` e o saque queima as c
 ## Onde está o dinheiro?
 Neste laboratório o `ShareLender` só **marca** a posição como liquidada (`liquidated[user] = true`); não move fundos.
 Num protocolo real a liquidação entrega o colateral da vítima ao liquidante com bônus, e é aí que está o prejuízo:
-uma posição saudável é confiscada porque a leitura do preço, no meio de uma transação, estava errada. O ETH que a Eve
+uma posição saudável é confiscada porque a leitura do preço, no meio de uma transação, estava errada. O ETH que a Eve (nome convencional do atacante, de *eavesdropper*)
 deposita volta para ela no saque.
 
 ## Replicar no Foundry

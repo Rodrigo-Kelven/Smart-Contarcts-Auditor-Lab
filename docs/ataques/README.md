@@ -161,7 +161,7 @@ local.
 |---|---|---|
 | Contrato vulnerável | [`src/protocol/MiniSwapRouter.sol`](../../src/protocol/MiniSwapRouter.sol) (`MiniSwapRouterVulnerable`) | - |
 | Contrato corrigido | [`src/protocol/MiniSwapRouter.sol`](../../src/protocol/MiniSwapRouter.sol) (`MiniSwapRouter`) | (mesmo arquivo) |
-| Contrato atacante | nenhum: duas trocas da Eve em volta da troca da vítima | - |
+| Contrato atacante | nenhum: duas trocas da Eve (nome convencional do atacante, de *eavesdropper*) em volta da troca da vítima | - |
 | Teste Foundry | [`test/protocol/SandwichAttack.t.sol`](../../test/protocol/SandwichAttack.t.sol) | - |
 | Cenário | [`lab/scenarios/sanduiche.json`](../../lab/scenarios/sanduiche.json) | - |
 | Rede local (terminal) | [`lab/demo.sh`](../../lab/demo.sh) (opção 9: sanduíche) e [`lab/mev.sh`](../../lab/mev.sh) (mempool real) | - |

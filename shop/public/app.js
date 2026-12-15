@@ -426,7 +426,7 @@ const ATTACKS = {
   },
   vault: {
     title: '🏦 Inflação do primeiro depositor (vault de cotas)',
-    text: 'O vault emite cotas = depósito × totalSupply ÷ totalAssets (arredonda para baixo) e totalAssets é o saldo de tokens do contrato, que qualquer um pode aumentar com uma doação direta. A Eve deposita 1 unidade (1 cota) e doa 10.000 TKN ao vault: cada cota passa a valer ~10.000 TKN. Quando a vítima deposita 10.000, o cálculo dá 0 cotas e o depósito vira da Eve. No vault corrigido há cotas e ativos virtuais, então a doação não infla o preço de forma lucrativa.',
+    text: 'O vault emite cotas = depósito × totalSupply ÷ totalAssets (arredonda para baixo) e totalAssets é o saldo de tokens do contrato, que qualquer um pode aumentar com uma doação direta. A Eve (atacante) deposita 1 unidade (1 cota) e doa 10.000 TKN ao vault: cada cota passa a valer ~10.000 TKN. Quando a vítima deposita 10.000, o cálculo dá 0 cotas e o depósito vira da Eve. No vault corrigido há cotas e ativos virtuais, então a doação não infla o preço de forma lucrativa.',
     async rows() {
       const v = lab.vault?.mode === cfg.mode ? lab.vault : null, eve = cfg.lab?.attacker;
       if (!v || !eve) return [['vault', '—', 'clique em "Preparar"']];
@@ -465,8 +465,8 @@ const ATTACKS = {
     } }],
   },
   sandwich: {
-    title: '🥪 Sanduíche / slippage ignorado (MEV)',
-    text: 'Quem troca tokens num AMM informa um mínimo aceitável (amountOutMin). A Eve vê a troca pendente e opera em volta dela: antes, compra muito (o preço do token que você quer sobe); sua troca executa a um preço pior; depois, ela vende tudo e fica com a diferença. O roteador vulnerável ignora amountOutMin e deadline, então sua troca passa mesmo muito pior que o esperado. O corrigido reverte com "slippage excedido" e você mantém seus tokens (a Eve perde só taxas). Aqui os passos são sequenciais para você ver cada um; o mempool real, com bot, está em ./lab/mev.sh.',
+    title: '🥪 Sanduíche / slippage ignorado (MEV: lucro de quem reordena transações)',
+    text: 'Quem troca tokens num AMM (corretora descentralizada: um pool de duas moedas que define o preço pelas reservas) informa um mínimo aceitável (amountOutMin). A Eve (nome convencional do atacante) vê a troca pendente e opera em volta dela: antes, compra muito (o preço do token que você quer sobe); sua troca executa a um preço pior; depois, ela vende tudo e fica com a diferença. O roteador vulnerável ignora amountOutMin e deadline, então sua troca passa mesmo muito pior que o esperado. O corrigido reverte com "slippage excedido" e você mantém seus tokens (a Eve perde só taxas). Aqui os passos são sequenciais para você ver cada um; o mempool real, com bot, está em ./lab/mev.sh.',
     async rows() {
       const s = lab.sandwich?.mode === cfg.mode ? lab.sandwich : null, eve = cfg.lab?.attacker;
       if (!s || !eve) return [['mercado', '—', 'clique em "Preparar"']];
@@ -510,7 +510,7 @@ const ATTACKS = {
   },
   flash: {
     title: '⚡ Oráculo spot + flash loan',
-    text: 'O pool de empréstimo calcula quanto você pode tomar emprestado com o preço spot da AMM (reservas atuais), que qualquer um move dentro de uma única transação. O atacante, sem capital, pega um flash loan de 20.000 A, vende A na AMM (o preço de A despenca e o colateral B parece valer muito mais), toma emprestado do pool bem mais do que o colateral vale, desfaz a manobra, devolve o flash loan na mesma tx e fica com a diferença. No pool corrigido o preço vem de um oráculo externo que a AMM não move: o valor emprestável bate com o colateral, a conta não fecha e a transação inteira reverte ("sem fundos para quitar o flash loan"). O dinheiro é de verdade: sai do pool dos depositantes. Cada "Preparar" cria mercado, pool e flash lender novos.',
+    text: 'O pool de empréstimo calcula quanto você pode tomar emprestado com o preço spot da AMM (corretora descentralizada; o preço sai das reservas atuais), que qualquer um move dentro de uma única transação. O atacante, sem capital, pega um flash loan de 20.000 A, vende A na AMM (o preço de A despenca e o colateral B parece valer muito mais), toma emprestado do pool bem mais do que o colateral vale, desfaz a manobra, devolve o flash loan na mesma tx e fica com a diferença. No pool corrigido o preço vem de um oráculo externo que a AMM não move: o valor emprestável bate com o colateral, a conta não fecha e a transação inteira reverte ("sem fundos para quitar o flash loan"). O dinheiro é de verdade: sai do pool dos depositantes. Cada "Preparar" cria mercado, pool e flash lender novos.',
     async rows() {
       const f = lab.flash?.mode === cfg.mode ? lab.flash : null;
       if (!f) return [['pool de empréstimo', '—', 'clique em "Preparar"']];

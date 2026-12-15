@@ -37,7 +37,7 @@ dono de cotas é o primeiro sócio.
 | Prova e2e | `shop/e2e/proofs.spec.js` (`inflacao: ...`) |
 
 ## Passo a passo do ataque
-Números do laboratório: a vítima deposita `D = 10.000 TKN`; a Eve (atacante, conta #9) começa com
+Números do laboratório: a vítima deposita `D = 10.000 TKN`; a Eve (nome convencional do atacante, de *eavesdropper*; conta #9) começa com
 `D + 1 unidade`.
 
 1. **Vault vazio.** A Eve deposita **1 unidade** (1 wei do token). Como `totalSupply == 0`, ela recebe

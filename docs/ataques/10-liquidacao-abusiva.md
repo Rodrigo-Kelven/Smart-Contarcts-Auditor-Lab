@@ -2,7 +2,7 @@
 
 Nível: **sem contrato atacante.** Basta capital (ou um flash loan) para mover o preço de uma pool, e um
 liquidante que chame `liquidate`. É o ataque típico contra mercados de empréstimo (estilo Compound/Aave) que
-leem o preço do colateral numa AMM.
+leem o preço do colateral numa AMM (*Automated Market Maker*: corretora descentralizada em que um pool de duas moedas define o preço pela razão das reservas).
 
 ## Resumo
 Num mercado de empréstimo, o tomador deposita colateral (aqui, o token B) e pega emprestado outro token (A) até
@@ -33,7 +33,7 @@ Pool com 100.000 A / 100.000 B (1 B = 1 A). A vítima deposita 10.000 B e toma 7
 | # | Quem | Ação | Efeito |
 |---|---|---|---|
 | 1 | vítima | `depositCollateral(10.000 B)` + `borrow(7.000 A)` | posição saudável (limite de liquidação: 80%) |
-| 2 | Eve | vende 15.000 B na pool | o preço spot de B cai de 1,00 para ≈ 0,76 A |
+| 2 | Eve (nome convencional do atacante, de *eavesdropper*) | vende 15.000 B na pool | o preço spot de B cai de 1,00 para ≈ 0,76 A |
 | 3 | mercado | recalcula: colateral = 10.000 × 0,76 = 7.560; dívida 7.000 = 93% | **passa dos 80%: a posição "virou" insolvente** |
 | 4 | Eve | `liquidate(vítima, 7.000 A)` | paga 7.000 A e leva ≈ **9.716 B** de colateral (o bônus de 5% mais o preço manipulado) |
 

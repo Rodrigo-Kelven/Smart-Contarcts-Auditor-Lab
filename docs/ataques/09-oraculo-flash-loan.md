@@ -6,7 +6,7 @@ Cream (2021) e Mango (2022): o protocolo confia num preço que o atacante conseg
 
 ## Resumo
 Um pool de empréstimo calcula quanto cada usuário pode tomar emprestado a partir do valor do colateral. Se o
-"preço" vem das **reservas atuais de uma AMM** (preço *spot*), ele é só uma razão `reservaB / reservaA` e pode ser
+"preço" vem das **reservas atuais de uma AMM (*Automated Market Maker*: corretora descentralizada em que um pool de duas moedas define o preço pela razão das reservas)** (preço *spot*), ele é só uma razão `reservaB / reservaA` e pode ser
 alterado por qualquer swap grande, dentro da própria transação. Um **flash loan** dá esse capital grande de graça,
 desde que seja devolvido antes do fim da transação.
 

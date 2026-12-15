@@ -56,7 +56,7 @@ testada antes da seguinte.
       contratos. Portas fixas. Guia em [REDE-REAL.md](REDE-REAL.md).
 - [x] **Fase 7: painel com consenso real** (concluída): Beacon API no painel
       (slot, época, proponente, atestações, validadores ativos, finalização).
-- [x] **Fase 8: MEV real** (`bots/mev.js`, `lab/mev.sh`, concluída): searcher que
+- [x] **Fase 8: MEV real** (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco) (`bots/mev.js`, `lab/mev.sh`, concluída): searcher que
       observa o mempool e monta front-run/back-run por gorjeta; compara o roteador
       vulnerável (vítima perde ~30 %) com o corrigido (troca reverte).
 

@@ -11,7 +11,7 @@ para a explicação **didática** de cada ataque, [COMO-OS-ATAQUES-FUNCIONAM.md]
 | `src/vulnerable/` | Contratos **com bug de propósito** (nunca implante em rede real) |
 | `src/fixed/` | A mesma ideia, **corrigida** |
 | `src/exploits/` | Contratos atacantes (ex.: `PhishingAttacker`, `ReentrancyAttacker`) |
-| `src/mocks/` | Tokens de teste (`MockERC20`), AMM simples, flash lender, oráculo |
+| `src/mocks/` | Tokens de teste (`MockERC20`), AMM simples (*Automated Market Maker*: pool de duas moedas), flash lender, oráculo |
 | `src/protocol/` | Mini-protocolo DeFi: MiniSwap, MiniLend, vaults |
 | `test/exploits/`, `test/protocol/` | Provas: o ataque **funciona** no vulnerável e **falha** no corrigido |
 | `test/fork/` | Template de fork de mainnet (exige RPC externo) |

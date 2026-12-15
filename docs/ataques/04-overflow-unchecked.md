@@ -152,7 +152,7 @@ e nenhuma carteira ou explorador mostra "dinheiro novo". É assim mesmo, porque 
 - **Neste laboratório, em lugar nenhum.** É um token de teste sem valor, e o ataque prova só a falha de
   aritmética.
 - **Num protocolo real, o prejuízo é o dinheiro dos outros.** O dano depende de o token valer algo: se ele
-  estiver listado em um AMM ou aceito como colateral em um protocolo de empréstimo, o atacante vende os
+  estiver listado em um AMM (*Automated Market Maker*: corretora descentralizada em que um pool de duas moedas define o preço pela razão das reservas) ou aceito como colateral em um protocolo de empréstimo, o atacante vende os
   `2^255` tokens (ou toma emprestado contra eles) e **saca o ETH ou as stablecoins dos demais participantes**.
   O dinheiro que sai é o do pool, não o do dono do token.
 - **Caso real:** no BeautyChain (2018) os tokens criados do nada foram vendidos nas exchanges e o preço

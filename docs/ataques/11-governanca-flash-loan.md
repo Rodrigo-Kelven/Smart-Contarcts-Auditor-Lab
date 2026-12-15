@@ -53,7 +53,7 @@ forge test --match-path test/exploits/NewScenarios.t.sol --match-contract Govern
 ```bash
 ./lab/demo.sh   # opção 11 -> 1) Preparar -> 2) Atacar -> 3) Corrigir -> 2) Atacar de novo
 ```
-No vulnerável o tesouro vai de 2 ETH para 0 e o contrato da Eve fica com 2 ETH. Depois de "Corrigir" (token com
+No vulnerável o tesouro vai de 2 ETH para 0 e o contrato da Eve (nome convencional do atacante, de *eavesdropper*) fica com 2 ETH. Depois de "Corrigir" (token com
 checkpoints + governor com snapshot, com tesouro novo de 2 ETH) a tx reverte com `sem quorum`.
 
 ## Replicar na loja (carteira real do visitante)

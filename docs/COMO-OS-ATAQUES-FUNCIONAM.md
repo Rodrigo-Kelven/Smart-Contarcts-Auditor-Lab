@@ -125,7 +125,7 @@ com a diferença.
 - **Flash loan** (`SimpleFlashLender`): empresta sem colateral, desde que o
   valor volte **na mesma transação**. Como a transação é atômica, o prestador
   não corre risco: se não voltar, tudo reverte.
-- **AMM** (`SimpleAMM`): pool de duas moedas em que o preço é `reservaB / reservaA`.
+- **AMM (*Automated Market Maker*: corretora descentralizada em que um pool de duas moedas define o preço pela razão das reservas)** (`SimpleAMM`): pool de duas moedas em que o preço é `reservaB / reservaA`.
 - **Pool de empréstimo vulnerável**: usa esse preço **instantâneo** da AMM para
   avaliar o colateral.
 

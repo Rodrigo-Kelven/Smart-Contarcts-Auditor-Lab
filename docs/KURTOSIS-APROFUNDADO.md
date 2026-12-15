@@ -137,7 +137,7 @@ subida e dependências.
 
 Um dev node de nó único executa transações instantaneamente e não tem p2p, consenso,
 validadores nem mempool competitivo. O objetivo do laboratório é **enxergar o que uma
-auditoria precisa enxergar**: finalização, ordenação por gorjeta, MEV, divergência entre
+auditoria precisa enxergar**: finalização, ordenação por gorjeta, MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco), divergência entre
 nós. O Kurtosis permite subir clientes **reais** de produção (geth, reth, lighthouse)
 falando o protocolo de verdade. Veja a tabela comparativa em
 [REDE-REAL.md](REDE-REAL.md#rede-local-de-verdade-multi-node-pos).

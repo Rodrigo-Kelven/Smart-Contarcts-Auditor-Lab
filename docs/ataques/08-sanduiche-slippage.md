@@ -1,11 +1,11 @@
 # Ataque 8: Sanduíche / slippage ignorado (MEV)
 
 Nível: **sem contrato atacante.** O atacante só precisa ver a troca da vítima antes de ela ser minerada
-(mempool público) e enviar duas transações suas, uma antes e outra depois. É a forma mais comum de MEV
+(mempool público) e enviar duas transações suas, uma antes e outra depois. É a forma mais comum de MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco)
 ("valor extraível por mineradores/validadores e bots") em DEXs como Uniswap e PancakeSwap.
 
 ## Resumo
-Quem troca tokens num AMM (`x · y = k`) informa **quanto aceita receber no mínimo** (`amountOutMin`) e até
+Quem troca tokens num AMM (*Automated Market Maker*: corretora descentralizada em que um pool de duas moedas define o preço pela razão das reservas) (`x · y = k`) informa **quanto aceita receber no mínimo** (`amountOutMin`) e até
 **quando** a ordem vale (`deadline`). Sem esses limites a troca executa ao preço que estiver no bloco, e um
 bot pode piorar esse preço de propósito:
 
@@ -35,7 +35,7 @@ Pool com 100.000 A e 100.000 B; a vítima troca 10.000 A por B e aceita receber 
 | # | Quem | Ação | Efeito |
 |---|---|---|---|
 | 0 | vítima | pede cotação: 10.000 A ≈ 9.066 B | `minOut` = 98% ≈ 8.884 B |
-| 1 | Eve | troca 40.000 A por B | pool com 140.000 A / ~71.400 B: B ficou mais caro |
+| 1 | Eve (nome convencional do atacante, de *eavesdropper*) | troca 40.000 A por B | pool com 140.000 A / ~71.400 B: B ficou mais caro |
 | 2 | vítima | `swap(10.000 A, minOut)` | **vulnerável:** recebe ≈ 4.752 B, quase metade, e passa. **corrigido:** reverte "slippage excedido" |
 | 3 | Eve | vende todo o B comprado | termina com ≈ 44.804 A (**lucro ≈ 4.804 A**); no corrigido termina com ≈ 39.828 A (**perde ≈ 171 A em taxas**) |
 

@@ -18,7 +18,7 @@ O laboratório tem quatro peças. Entender isto já resolve metade da confusão:
 |---|---|---|
 | **Rede** | Uma blockchain Ethereum local (Kurtosis + Docker) | `lab/chain-up.sh`, `lab/network.yaml` |
 | **Contratos** | O que se ataca: vulneráveis (`src/vulnerable`) e corrigidos (`src/fixed`) | `src/`, `test/` |
-| **Ferramentas** | Painel, bots, MEV, campanha, loja didática | `lab/`, `dashboard/`, `bots/`, `shop/` |
+| **Ferramentas** | Painel, bots, MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco), campanha, loja didática | `lab/`, `dashboard/`, `bots/`, `shop/` |
 | **Você** | Terminal e MetaMask (a sua wallet) | `wallet-lab/`, [docs/WALLET.md](docs/WALLET.md) |
 
 ### Trilha de aprendizado (siga na ordem)

@@ -15,7 +15,7 @@ Pense em um *docker-compose* que já vem com a receita de "uma blockchain inteir
 No laboratório, a receita fica em [lab/network.yaml](../lab/network.yaml).
 
 Por que não usar um nó simples (Anvil/Hardhat)? Porque ele confirma a transação na hora e
-não tem validadores, nem fila de transações disputada. Para estudar **sanduíche (MEV)**,
+não tem validadores, nem fila de transações disputada. Para estudar **sanduíche (MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco))**,
 **finalização** e **ordem das transações** precisamos de uma rede de verdade.
 
 ## 2. O que sobe no `chain-up.sh`

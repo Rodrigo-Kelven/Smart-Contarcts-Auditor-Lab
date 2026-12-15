@@ -7,7 +7,7 @@ Para público misto (segurança + devs), de 45 a 60 minutos. Os comandos estão 
 1. **Fundamentos (8-10 min):** modelo de execução da EVM, determinismo, gás, por que "code is law" é
    perigoso, superfície de ataque de um contrato imutável.
 2. **Princípios de segurança em blockchain (5-7 min):** gestão de chaves, modelo de ameaças de
-   consenso (51 %, MEV), por que "não dá para dar patch" como em software tradicional.
+   consenso (51 %, MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco)), por que "não dá para dar patch" como em software tradicional.
 3. **Demo ao vivo 1 — Reentrância (10 min):** o cofre, a wallet interagindo, o exploit com `-vvvv`
    (ou o ataque 1 do `./lab/demo.sh`), corrigir, rodar de novo e mostrar o revert.
 4. **Demo ao vivo 2 — `tx.origin` / phishing (5 min):** o vetor de engenharia social por trás do bug técnico.

@@ -35,7 +35,7 @@ Valores de casos reais são aproximados; confira a fonte.
 |---|---|---|---|---|
 | Manipulação de oráculo (preço spot) | Flash loan distorce o preço lido pelo protocolo | Harvest (2020), Cream (2021), Mango (2022) | TWAP, Chainlink, múltiplas fontes, staleness | existe |
 | Flash loan (amplificador) | Capital sem garantia dentro de uma tx | Presente em vários dos acima | Não depender de estado instantâneo | existe |
-| Sandwich / front-running (MEV) | Bot compra antes e vende depois da sua tx | Contínuo na Ethereum | `amountOutMin`, `deadline`, relays privados | existe (`test/protocol/SandwichAttack.t.sol`) |
+| Sandwich / front-running (MEV (*Maximal Extractable Value*: lucro de quem insere ou reordena transações num bloco)) | Bot compra antes e vende depois da sua tx | Contínuo na Ethereum | `amountOutMin`, `deadline`, relays privados | existe (`test/protocol/SandwichAttack.t.sol`) |
 | Inflação do primeiro depositor (vault) | Doação infla a cota; próximo depositor recebe 0 | Forks de Compound/ERC-4626 | Offset virtual, depósito inicial queimado | existe (`test/protocol/VaultInflation.t.sol`) |
 | Liquidação abusiva | Preço manipulado liquida posições saudáveis | Vários | Fator de fechamento, TWAP, bônus limitado | existe (`test/protocol/MiniLendOracle.t.sol`) |
 | Governança por flash loan | Toma emprestado, vota, devolve | Beanstalk (2022, ~US$ 182 mi) | Snapshot, timelock, quórum | existe (`test/exploits/NewScenarios.t.sol`) |
