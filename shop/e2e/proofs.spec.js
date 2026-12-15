@@ -197,6 +197,24 @@ test('flash: oraculo spot manipulado por flash loan drena o pool, so no modo vul
   await s.dispose();
 });
 
+test('liquidacao: preco spot manipulado liquida posicao saudavel, so no modo vulneravel', async ({ playwright, baseURL }) => {
+  if (MOCK) return;
+  const t = await chainTools();
+  const s = await newSession(playwright, baseURL);
+  const l = await (await s.post('/api/lab/liq/new', { data: { to: t.payer } })).json(); // mercado novo; a vitima e o comprador do e2e
+  const send = async (to, abi, fn, args) => t.pub.waitForTransactionReceipt({ hash: await t.wallet.sendTransaction({ to, data: encodeFunctionData({ abi: parseAbi(abi), functionName: fn, args }), gas: 600000n }) });
+  await send(l.tokenB, ['function approve(address,uint256) returns (bool)'], 'approve', [l.lend, t.parseEther('10000')]);
+  await send(l.lend, ['function depositCollateral(uint256)'], 'depositCollateral', [t.parseEther('10000')]);
+  await send(l.lend, ['function borrow(uint256)'], 'borrow', [t.parseEther('7000')]);
+  const isLiq = () => t.pub.readContract({ address: l.lend, abi: parseAbi(['function isLiquidatable(address) view returns (bool)']), functionName: 'isLiquidatable', args: [t.payer] });
+  expect(await isLiq(), 'comeca saudavel').toBe(false);
+  await s.post('/api/lab/liq/eve', { data: { lend: l.lend, action: 'dump' } });
+  expect(await isLiq(), 'depois da manipulacao a posicao parece insolvente').toBe(VULN);
+  const r = await (await s.post('/api/lab/liq/eve', { data: { lend: l.lend, action: 'liquidate' } })).json();
+  expect(r.ok, `liquidacao pela Eve: ${r.reason}`).toBe(VULN);
+  await s.dispose();
+});
+
 test('xss: script injetado no termo da busca', async ({ page }) => {
   // payload inofensivo: so marca window.__xss; nao envia nada para lugar nenhum
   await page.goto(`/search?q=${encodeURIComponent('<img src=x onerror="window.__xss=1">')}`);

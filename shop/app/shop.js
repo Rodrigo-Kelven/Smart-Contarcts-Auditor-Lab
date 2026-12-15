@@ -19,6 +19,7 @@ const ERC20_ABI = parseAbi(['function mint(address,uint256)', 'function approve(
 const VAULT_ABI = parseAbi(['function deposit(uint256,address) returns (uint256)', 'function redeem(uint256,address,address) returns (uint256)', 'function totalAssets() view returns (uint256)', 'function totalSupply() view returns (uint256)', 'function balanceOf(address) view returns (uint256)']);
 const SWAP_ABI = parseAbi(['function swapExactTokensForTokens(uint256,uint256,address,address,address,uint256) returns (uint256)', 'function quote(address,address,uint256) view returns (uint256)', 'function addLiquidity(address,address,uint256,uint256,address) returns (uint256)']);
 const FACTORY_ABI = parseAbi(['function createPair(address,address) returns (address)']);
+const LIQ_ABI = parseAbi(['function liquidate(address,uint256) returns (uint256)']);
 const REPLAY_ABI = parseAbi(['function nonce() view returns (uint256)']);
 const LAB_ARTIFACTS = new Set(['UninitializedProxy/VaultLogic', 'UninitializedProxy/VaultProxy', 'UninitializedProxyFixed/VaultLogicFixed', 'UninitializedProxyFixed/VaultProxyFixed', 'FlashLoanOracleAttacker/FlashLoanOracleAttacker']);
 const RPC_ALLOWED = new Set(['eth_chainId', 'net_version', 'eth_blockNumber', 'eth_getBalance', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'eth_getBlockByNumber', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_sendRawTransaction']);
@@ -51,6 +52,7 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
     for (const f of sends) hashes.push(await f(n++));
     for (const hash of hashes) if ((await chain.pub.waitForTransactionReceipt({ hash })).status !== 'success') throw new Error('uma tx do lote reverteu');
   };
+  const liqs = new Map();         // ataque 10: mercados criados pelo painel (lend -> {A,B,router,victim,mode})
   let market8 = null;             // mercado de teste do ataque 8 (criado na 1a vez e reaproveitado: so o preco oscila)
   const vaults7 = new Map();      // vault do ataque 7 -> modo; so mexemos em vaults criados por esta loja
   const usedTx = new Set();  // txHash ja usados (so a variante fixed consulta)
@@ -296,6 +298,50 @@ export function createShop({ mode: defaultMode, payment, dashboardUrl }) {
           call(amm, parseAbi(['function addLiquidity(uint256,uint256)']), 'addLiquidity', [100n * K, 100n * K]),
           call(A, ERC20_ABI, 'mint', [lender, 200n * K]), call(A, ERC20_ABI, 'mint', [pool, 50n * K])]);
         return send(200, { tokenA: A, tokenB: B, amm, lender, pool, mode: MODE });
+      } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
+    }
+    // Ataque 10 (liquidacao abusiva): mercado novo por execucao (pool A/B + MiniLend com preco spot+close factor 100% ou TWAP+50%).
+    // A vitima e o visitante (abre a propria posicao saudavel); a Eve (conta #9) derruba o preco na pool e tenta liquidar.
+    if (!mock && req.method === 'POST' && (p === '/api/lab/liq/new' || p === '/api/lab/liq/eve')) {
+      try {
+        const body = await readBody(), eve = chain.attacker.account.address, K = 1000n * 10n ** 18n, max = 2n ** 256n - 1n, gas = 3_000_000n;
+        if (p === '/api/lab/liq/new') {
+          if (!ADDR.test(String(body.to))) return send(400, { error: 'endereco invalido' });
+          const f = chain.funder, from = f.account.address, V = MODE === 'vulnerable';
+          const dep = (file, name, args) => (n) => { const { abi, bytecode } = readArtifact(file, name); return f.deployContract({ abi, bytecode, args, nonce: n, gas }); };
+          const call = (address, abi, functionName, args) => (n) => f.writeContract({ address, abi, functionName, args, nonce: n, gas });
+          let n0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+          const [A, B, factory, router] = [0, 1, 2, 3].map((i) => getContractAddress({ from, nonce: BigInt(n0 + i) }));
+          await labBatch(f, [dep('MockERC20', 'MockERC20', ['Token A', 'TKA']), dep('MockERC20', 'MockERC20', ['Token B', 'TKB']), dep('MiniSwapFactory', 'MiniSwapFactory', []),
+            dep('MiniSwapRouter', 'MiniSwapRouterVulnerable', [factory]), call(factory, FACTORY_ABI, 'createPair', [A, B]),
+            ...[A, B].flatMap((t) => [call(t, ERC20_ABI, 'mint', [from, 100n * K]), call(t, ERC20_ABI, 'approve', [router, max])]),
+            call(router, SWAP_ABI, 'addLiquidity', [A, B, 100n * K, 100n * K, from]),
+            call(B, ERC20_ABI, 'mint', [body.to, 10n * K]), call(B, ERC20_ABI, 'mint', [eve, 15n * K]), call(A, ERC20_ABI, 'mint', [from, 300n * K])]);
+          const pair = await chain.pub.readContract({ address: factory, abi: parseAbi(['function getPair(address,address) view returns (address)']), functionName: 'getPair', args: [A, B] });
+          n0 = await chain.pub.getTransactionCount({ address: from, blockTag: 'pending' });
+          const [source, lend] = [0, 1].map((i) => getContractAddress({ from, nonce: BigInt(n0 + i) }));
+          await labBatch(f, [V ? dep('PriceSources', 'SpotPriceSource', [pair, B]) : dep('PriceSources', 'TwapPriceSource', [pair, B, 300n]),
+            dep('MiniLend', 'MiniLend', [B, A, source, V ? 10000n : 5000n]),
+            call(A, ERC20_ABI, 'approve', [lend, max]), call(lend, parseAbi(['function supply(uint256) returns (uint256)']), 'supply', [300n * K])]);
+          await labBatch(chain.attacker, [A, B].flatMap((t, i) => [(n) => chain.attacker.writeContract({ address: t, abi: ERC20_ABI, functionName: 'approve', args: [i ? router : lend, max], nonce: n, gas: 100000n })]));
+          liqs.set(lend.toLowerCase(), { A, B, router, victim: body.to, mode: MODE });
+          return send(200, { lend, tokenA: A, tokenB: B, source, mode: MODE });
+        }
+        const m = liqs.get(String(body.lend).toLowerCase());
+        if (!m) return send(404, { error: 'mercado desconhecido: crie um pelo painel' });
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+        if (body.action === 'dump') { // a Eve vende 15.000 B na pool: o preco spot do colateral desaba
+          await labTx(chain.attacker, m.router, SWAP_ABI, 'swapExactTokensForTokens', [15n * K, 0n, m.B, m.A, eve, deadline]);
+          return send(200, { ok: true });
+        }
+        if (body.action === 'liquidate') {
+          const data = encodeFunctionData({ abi: LIQ_ABI, functionName: 'liquidate', args: [m.victim, 7n * K] });
+          const reason = await chain.pub.call({ account: eve, to: body.lend, data }).then(() => null, (e) => e.shortMessage ?? e.message);
+          const r = await chain.pub.waitForTransactionReceipt({ hash: await chain.attacker.sendTransaction({ to: body.lend, data, gas: 600000n }) });
+          const eveB = await chain.pub.readContract({ address: m.B, abi: ERC20_ABI, functionName: 'balanceOf', args: [eve] });
+          return send(200, { ok: r.status === 'success', reason, eveB: eveB.toString() });
+        }
+        return send(400, { error: 'acao invalida' });
       } catch (e) { return send(500, { error: e.shortMessage ?? e.message }); }
     }
     // Faucet local: conta #0 (chave PUBLICA do Foundry) manda ETH para a carteira gerada no navegador.

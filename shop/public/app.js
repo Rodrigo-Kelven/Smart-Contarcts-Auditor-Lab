@@ -312,6 +312,8 @@ async function deployArtifact(file, name, args = [], value, log) {
   return (await waitReceipt(hash, log)).contractAddress;
 }
 const FLASH_ABI = ['function attack(uint256)', 'function poolBalance() view returns (uint256)', 'function getSpotPrice() view returns (uint256)'];
+const LEND_ABI = ['function depositCollateral(uint256)', 'function borrow(uint256)', 'function collateralOf(address) view returns (uint256)', 'function debtOf(address) view returns (uint256)', 'function isLiquidatable(address) view returns (bool)', 'function collateralValue(address) view returns (uint256)'];
+const PRICE_ABI = ['function price() view returns (uint256)'];
 const lab = {}; // estado por ataque (so memoria da aba)
 const BATCH_ABI = ['function batchTransfer(address[] receivers, uint256 value)', 'function balanceOf(address) view returns (uint256)'];
 const HALF = 2n ** 255n;
@@ -529,6 +531,49 @@ const ATTACKS = {
       const r = await simulateAndSend(f.attacker, callData(FLASH_ABI, 'attack', [ethers.parseEther('20000')]), log, '0x1e8480');
       const [liq, mine] = await Promise.all([readUint(f.pool, FLASH_ABI, 'poolBalance'), readUint(f.tokenA, TOKEN_ABI, 'balanceOf', [wallet.address])]);
       log(r.status === '0x1' ? `Explorado: o pool caiu para ${fmtTok(liq)} A e eu fiquei com ${fmtTok(mine)} A de lucro, sem capital próprio.` : `Bloqueado: a tx reverteu, o pool segue com ${fmtTok(liq)} A e meu lucro é ${fmtTok(mine)} A.`, r.status === '0x1' ? 'err' : 'ok');
+    } }],
+  },
+  liq: {
+    title: '🪓 Liquidação abusiva (preço spot manipulável)',
+    text: 'Quem toma emprestado deposita colateral e pode ser liquidado se a dívida passar de 80% do valor dele; o liquidante leva o colateral com 5% de bônus. Se o valor do colateral vem do preço spot da pool, a Eve vende muito colateral na pool, o preço despenca, a sua posição saudável (dívida de 70%) parece insolvente e ela liquida 100% da dívida de uma vez, levando quase todo o seu colateral. No mercado corrigido o preço é um TWAP (média no tempo): mover a pool por um instante quase não muda a média, a posição segue saudável e a liquidação reverte com "posicao saudavel" (e o close factor de 50% limitaria o estrago mesmo assim). Você é a vítima: abre a posição com a sua carteira.',
+    async rows() {
+      const l = lab.liq?.mode === cfg.mode ? lab.liq : null;
+      if (!l) return [['mercado', '—', 'clique em "Preparar"']];
+      const me = wallet.address;
+      const [price, col, debt, liqd] = await Promise.all([readUint(l.source, PRICE_ABI, 'price'), readUint(l.lend, LEND_ABI, 'collateralOf', [me]), readUint(l.lend, LEND_ABI, 'debtOf', [me]), readUint(l.lend, LEND_ABI, 'isLiquidatable', [me])]);
+      return [[cfg.mode === 'vulnerable' ? 'preço do colateral (spot da pool)' : 'preço do colateral (TWAP)', short(l.source), (Number(price) / 1e18).toFixed(4) + ' A por B'],
+        ['meu colateral (B)', short(l.lend), fmtTok(col)], ['minha dívida (A)', short(l.lend), fmtTok(debt)], ['posição liquidável?', short(me), liqd ? 'SIM' : 'não']];
+    },
+    steps: [{ label: 'Preparar: pool A/B e mercado de empréstimo novos (recebo 10.000 B)', async run(log) {
+      log('Criando tokens, pool (100.000/100.000), fonte de preço e o mercado com 300.000 A de liquidez. Na rede de ~12 s leva cerca de 1 minuto. Aguarde…');
+      const l = await labApi('/api/lab/liq/new', { to: wallet.address });
+      if (!l.lend) throw new Error(l.error ?? 'não foi possível preparar');
+      lab.liq = { ...l, mode: cfg.mode };
+      log(cfg.mode === 'vulnerable' ? 'Mercado VULNERÁVEL: preço = spot da pool; liquidação de até 100% da dívida.' : 'Mercado CORRIGIDO: preço = TWAP (média no tempo); liquidação de até 50% da dívida.', 'ok');
+    } }, { label: 'Abrir minha posição: depositar 10.000 B e tomar 7.000 A', async run(log) {
+      const l = lab.liq; if (l?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      const D = ethers.parseEther('10000'), W = ethers.parseEther('7000');
+      log('1/3: approve de 10.000 B.'); await waitReceipt(await wallet.send({ to: l.tokenB, data: callData(TOKEN_ABI, 'approve', [l.lend, D]), gas: '0x30d40' }), log);
+      log('2/3: depositCollateral(10.000 B).'); await waitReceipt(await wallet.send({ to: l.lend, data: callData(LEND_ABI, 'depositCollateral', [D]), gas: '0x7a120' }), log);
+      log('3/3: borrow(7.000 A): 70% do colateral, abaixo do limite de 75%.'); await waitReceipt(await wallet.send({ to: l.lend, data: callData(LEND_ABI, 'borrow', [W]), gas: '0x7a120' }), log);
+      log('Posição aberta e saudável (a liquidação só é permitida acima de 80%).', 'ok');
+    } }, { label: '1) Eve vende 15.000 B na pool (derruba o preço do colateral)', async run(log) {
+      const l = lab.liq; if (l?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      log('A Eve envia a venda e espera ser minerada (~12 s)…');
+      const r = await labApi('/api/lab/liq/eve', { lend: l.lend, action: 'dump' });
+      if (r.error) throw new Error(r.error);
+      const liqd = await readUint(l.lend, LEND_ABI, 'isLiquidatable', [wallet.address]);
+      log(liqd ? 'O preço usado pelo mercado despencou: a minha posição, que era saudável, agora parece insolvente.' : 'A pool foi movida, mas o preço usado pelo mercado (TWAP) quase não mudou: a minha posição segue saudável.', liqd ? 'err' : 'ok');
+    } }, { label: '2) Eve tenta liquidar a minha posição', async run(log) {
+      const l = lab.liq; if (l?.mode !== cfg.mode) throw new Error('prepare o mercado antes (no modo atual)');
+      log('A Eve chama liquidate(vítima, 7.000 A) e espera ser minerada (~12 s)…');
+      const [col0, debt0] = await Promise.all([readUint(l.lend, LEND_ABI, 'collateralOf', [wallet.address]), readUint(l.lend, LEND_ABI, 'debtOf', [wallet.address])]);
+      const r = await labApi('/api/lab/liq/eve', { lend: l.lend, action: 'liquidate' });
+      if (r.error) throw new Error(r.error);
+      if (r.reason) log(`Simulação da Eve: REVERTE → ${r.reason}`, 'err');
+      const [col1, debt1] = await Promise.all([readUint(l.lend, LEND_ABI, 'collateralOf', [wallet.address]), readUint(l.lend, LEND_ABI, 'debtOf', [wallet.address])]);
+      log(r.ok ? `Explorado: a Eve quitou ${fmtTok(debt0 - debt1)} A da minha dívida e levou ${fmtTok(col0 - col1)} B do meu colateral (que valiam ${fmtTok(col0 - col1)} A ao preço justo): perdi ${fmtTok(col0 - col1 - (debt0 - debt1))} A de valor, com uma posição que nunca esteve insolvente.`
+        : `Bloqueado: a liquidação reverteu e continuo com ${fmtTok(col1)} B de colateral e ${fmtTok(debt1)} A de dívida.`, r.ok ? 'err' : 'ok');
     } }],
   },
 };
