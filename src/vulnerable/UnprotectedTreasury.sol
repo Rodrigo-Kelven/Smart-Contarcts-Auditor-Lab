@@ -25,12 +25,12 @@ contract UnprotectedTreasury {
 
     // BUG: não há checagem de msg.sender == owner, qualquer um pode drenar o contrato
     // qualquer um pode chamar
-    function withdrawAll() external { 
+    function withdrawAll() external {
         // pega o endereco do contrato e o saldo total dele
-        uint256 amount = address(this).balance; 
+        uint256 amount = address(this).balance;
         // basicamente Pega o endereço de quem executou a função (msg.sender "que é o contarto")
         // e o converte para o tipo payable (pagável)
-        // autorizando a receber 
+        // autorizando a receber
         (bool success,) = payable(msg.sender).call{value: amount}("");
         require(success, "transferencia falhou");
         emit WithdrawnAll(msg.sender, amount);
