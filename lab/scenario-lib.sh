@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Registro de cenarios (use com `source`): le lab/scenarios/*.json.
 # Campos: id, title, segment (contracts|defi|network|shop), attack, fix, verify
 # (comandos de shell, rodados na raiz do repo), doc e, opcional, live (como rodar na rede).

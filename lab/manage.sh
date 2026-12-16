@@ -14,7 +14,7 @@
 #       ./lab/manage.sh scenarios       menu de cenarios de teste/ataque (menu.sh)
 #       ./lab/manage.sh campaign | mev | chaos <args>
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 export PATH="$PATH:$HOME/.foundry/bin:$HOME/.local/bin"
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab"
 RUN="$CACHE/run"; mkdir -p "$RUN"

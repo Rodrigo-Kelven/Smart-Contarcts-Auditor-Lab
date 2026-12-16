@@ -243,7 +243,7 @@ atk_flash() {
 
 atk_overflow() {
   mark critica "Ataque: overflow em unchecked" "iniciado pelo demo.sh"
-  local t="${TARGET[overflow]}" r1 r2 half=57896044618658097711785492504343953926634992332820282019728792003956564819968 bal
+  local t="${TARGET[overflow]}" r1 r2 half=57896044618658097711785492504343953926634992332820282019728792003956564819968
   [ "$t" != null ] || { echo "  Sem UncheckedBatchToken no deploy: rode o ./lab/lab.sh de novo (opcao r aqui reimplanta)."; return 0; }
   # receptores novos a cada ataque: o `balanceOf += valor` e checado, entao reusar um receptor estouraria na 2a vez
   r1="$(cast to-check-sum-address "0x$(cast keccak "r1-$RANDOM-$(date +%s%N)" | tail -c 41)")"; r2="$(cast to-check-sum-address "0x$(cast keccak "r2-$RANDOM-$(date +%s%N)" | tail -c 41)")"
@@ -349,7 +349,7 @@ atk_sandwich() {
 }
 atk_liq() {
   mark critica "Ataque: liquidacao abusiva" "iniciado pelo demo.sh"
-  local l="${TARGET[liq]}" v="${VICTIM[liq]}" d dump dl=99999999999 c0 c1 d0 d1
+  local l="${TARGET[liq]}" v="${VICTIM[liq]}" d dump dl=99999999999 c0 c1
   [ -n "$l" ] && [ -n "$SWAP_A" ] || { echo "  Sem mercado: use 1) Preparar vitima (a wallet escolhida implanta pool e mercado de emprestimo)."; return 0; }
   d="$(cast to-wei 10000)"; dump="$(cast to-wei 15000)"
   echo "  Alvo (${KIND[liq]}): MiniLend $l | vitima (tomadora): $v | Eve = atacante ($ATTACKER)"

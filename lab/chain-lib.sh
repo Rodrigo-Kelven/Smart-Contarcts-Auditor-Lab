@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Biblioteca comum (use com `source`): carrega a rede multi-node (Kurtosis) e as contas do lab.
 #
 # Requer a rede no ar (./lab/chain-up.sh), que grava ~/.cache/blockchain-security-lab/chain.env
@@ -13,7 +14,9 @@ N_ACCOUNTS=20  # as 20 contas pre-financiadas em lab/network.yaml
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab"
 CHAIN_ENV="$CACHE_DIR/chain.env"
 [ -f "$CHAIN_ENV" ] || { echo "[erro] rede nao encontrada. Rode antes: ./lab/chain-up.sh"; exit 1; }
+# shellcheck source=/dev/null
 set -a; . "$CHAIN_ENV"; set +a
+# shellcheck disable=SC2034  # usada por quem faz source desta lib
 PORT="${RPC_URL##*:}"
 
 account_addr() { cast wallet address --mnemonic "$MNEMONIC" --mnemonic-index "$1"; }

@@ -8,7 +8,7 @@
 #      ./lab/menu.sh --run <id> <passo>    passo: attack|fix|verify|full|live
 #      codigo de saida: 0 = ok, 1 = falhou, 2 = uso/rede indisponivel
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit
 # shellcheck source=lab/scenario-lib.sh
 . lab/scenario-lib.sh
 
@@ -20,6 +20,7 @@ field() { jq -r --arg k "$2" '.[$k] // empty' "$SCENARIO_DIR/$1.json"; }
 network_up() {
   local env="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab/chain.env" url
   [ -f "$env" ] || return 1
+  # shellcheck source=/dev/null
   url="$(. "$env"; echo "${RPC_URL:-}")"
   [ -n "$url" ] && PATH="$PATH:$HOME/.foundry/bin" cast chain-id --rpc-url "$url" >/dev/null 2>&1
 }
