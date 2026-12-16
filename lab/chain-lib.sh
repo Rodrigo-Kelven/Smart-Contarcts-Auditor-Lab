@@ -14,8 +14,10 @@ N_ACCOUNTS=20  # as 20 contas pre-financiadas em lab/network.yaml
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/blockchain-security-lab"
 CHAIN_ENV="$CACHE_DIR/chain.env"
 [ -f "$CHAIN_ENV" ] || { echo "[erro] rede nao encontrada. Rode antes: ./lab/chain-up.sh"; exit 1; }
-# shellcheck source=/dev/null
-set -a; . "$CHAIN_ENV"; set +a
+set -a
+# shellcheck disable=SC1090  # chain.env e gerado por chain-up.sh (caminho dinamico)
+. "$CHAIN_ENV"
+set +a
 # shellcheck disable=SC2034  # usada por quem faz source desta lib
 PORT="${RPC_URL##*:}"
 
